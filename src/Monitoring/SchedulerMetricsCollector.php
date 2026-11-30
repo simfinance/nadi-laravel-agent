@@ -14,18 +14,10 @@ class SchedulerMetricsCollector
     {
         try {
             $events = app(Schedule::class)->events();
-            $dueEvents = 0;
-
-            foreach ($events as $event) {
-                if ($event->isDue(app())) {
-                    $dueEvents++;
-                }
-            }
 
             return [
                 'status' => count($events) === 0 ? 'no_scheduled_tasks' : 'ok',
                 'scheduled_events_total' => count($events),
-                'due_events' => $dueEvents,
                 'tasks_finished_total' => $this->counter('scheduler_tasks_finished_total'),
                 'tasks_failed_total' => $this->counter('scheduler_tasks_failed_total'),
                 'last_activity_at' => $this->timestamp('scheduler_last_activity_at'),
