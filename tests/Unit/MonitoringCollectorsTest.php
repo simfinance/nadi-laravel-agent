@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Nadi\LaravelAgent\Monitoring\ApplicationMetricsCollector;
 use Nadi\LaravelAgent\Monitoring\MonitoringMetricsRecorder;
 use Nadi\LaravelAgent\Monitoring\QueueMetricsCollector;
+use Nadi\LaravelAgent\Monitoring\SchedulerMetricsCollector;
 use Orchestra\Testbench\TestCase;
 
 class MonitoringCollectorsTest extends TestCase
@@ -69,5 +70,16 @@ class MonitoringCollectorsTest extends TestCase
         self::assertSame('sync', $metrics['driver']);
         self::assertNull($metrics['pending_jobs']);
         self::assertFalse($metrics['worker_activity_observed']);
+    }
+}
+
+    public function test_scheduler_without_observed_events_is_not_reported_as_failed(): void
+    {
+        $metrics = (new SchedulerMetricsCollector())->collect();
+
+        self::assertSame('heartbeat_not_observed', $metrics['status']);
+        self::assertSame(0, $metrics['tasks_finished_total']);
+        self::assertSame(0, $metrics['tasks_failed_total']);
+        self::assertNull($metrics['last_activity_at']);
     }
 }
