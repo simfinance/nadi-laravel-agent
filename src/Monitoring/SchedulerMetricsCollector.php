@@ -2,7 +2,6 @@
 
 namespace Nadi\LaravelAgent\Monitoring;
 
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -12,24 +11,17 @@ class SchedulerMetricsCollector
 
     public function collect(): array
     {
-        try {
-            $events = app(Schedule::class)->events();
+        $lastActivityAt = $this->timestamp('scheduler_last_activity_at');
 
-            return [
-                'status' => count($events) === 0 ? 'no_scheduled_tasks' : 'ok',
-                'scheduled_events_total' => count($events),
-                'tasks_finished_total' => $this->counter('scheduler_tasks_finished_total'),
-                'tasks_failed_total' => $this->counter('scheduler_tasks_failed_total'),
-                'last_activity_at' => $this->timestamp('scheduler_last_activity_at'),
-                'checked_at' => now()->toISOString(),
-            ];
-        } catch (Throwable) {
-            return [
-                'status' => 'unavailable',
-                'error_code' => 'scheduler_inspection_failed',
-                'checked_at' => now()->toISOString(),
-            ];
-        }
+        return [
+            'status' => $lastActivityAt === null
+                ? 'heartbeat_not_observed'
+                : 'ok',
+            'tasks_finished_total' => $this->counter('scheduler_tasks_finished_total'),
+            'tasks_failed_total' => $this->counter('scheduler_tasks_failed_total'),
+            'last_activity_at' => $lastActivityAt,
+            'checked_at' => now()->toISOString(),
+        ];
     }
 
     private function counter(string $metric): int
