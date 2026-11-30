@@ -71,7 +71,6 @@ class MonitoringCollectorsTest extends TestCase
         self::assertNull($metrics['pending_jobs']);
         self::assertFalse($metrics['worker_activity_observed']);
     }
-}
 
     public function test_scheduler_without_observed_events_is_not_reported_as_failed(): void
     {
