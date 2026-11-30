@@ -13,6 +13,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
+use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
 use Nadi\LaravelAgent\Monitoring\MonitoringMetricsRecorder;
 
 class NadiAgentServiceProvider extends ServiceProvider
@@ -32,6 +33,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             RequestHandled::class,
             static function (RequestHandled $event): void {
+                if (! app(ActivationStateReader::class)->allows('metrics')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordRequest(
                     $event->request,
                     $event->response
@@ -42,6 +47,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             MessageLogged::class,
             static function (MessageLogged $event): void {
+                if (! app(ActivationStateReader::class)->allows('metrics')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordException($event);
             }
         );
@@ -49,6 +58,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             JobProcessing::class,
             static function (): void {
+                if (! app(ActivationStateReader::class)->allows('queue')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordQueueActivity();
             }
         );
@@ -56,6 +69,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             JobProcessed::class,
             static function (): void {
+                if (! app(ActivationStateReader::class)->allows('queue')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordQueueProcessed();
             }
         );
@@ -63,6 +80,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             JobFailed::class,
             static function (): void {
+                if (! app(ActivationStateReader::class)->allows('queue')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordQueueFailed();
             }
         );
@@ -70,6 +91,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             ScheduledTaskStarting::class,
             static function (): void {
+                if (! app(ActivationStateReader::class)->allows('scheduler')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordSchedulerActivity();
             }
         );
@@ -77,6 +102,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             ScheduledTaskFinished::class,
             static function (): void {
+                if (! app(ActivationStateReader::class)->allows('scheduler')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordSchedulerFinished();
             }
         );
@@ -84,6 +113,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         Event::listen(
             ScheduledTaskFailed::class,
             static function (): void {
+                if (! app(ActivationStateReader::class)->allows('scheduler')) {
+                    return;
+                }
+
                 app(MonitoringMetricsRecorder::class)->recordSchedulerFailed();
             }
         );
