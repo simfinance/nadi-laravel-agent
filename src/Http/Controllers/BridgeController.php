@@ -5,8 +5,11 @@ namespace Nadi\LaravelAgent\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\App;
-use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
 use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
+use Nadi\LaravelAgent\Monitoring\ApplicationMetricsCollector;
+use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
+use Nadi\LaravelAgent\Monitoring\QueueMetricsCollector;
+use Nadi\LaravelAgent\Monitoring\SchedulerMetricsCollector;
 
 class BridgeController extends Controller
 {
@@ -18,9 +21,9 @@ class BridgeController extends Controller
         ]);
     }
 
-    public function metrics(): JsonResponse
+    public function metrics(ApplicationMetricsCollector $collector): JsonResponse
     {
-        return $this->notImplemented('application_metrics');
+        return $this->success($collector->collect());
     }
 
     public function database(DatabaseProbe $databaseProbe): JsonResponse
@@ -34,14 +37,14 @@ class BridgeController extends Controller
         ], $statusCode);
     }
 
-    public function queue(): JsonResponse
+    public function queue(QueueMetricsCollector $collector): JsonResponse
     {
-        return $this->notImplemented('queue_monitoring');
+        return $this->success($collector->collect());
     }
 
-    public function scheduler(): JsonResponse
+    public function scheduler(SchedulerMetricsCollector $collector): JsonResponse
     {
-        return $this->notImplemented('scheduler_monitoring');
+        return $this->success($collector->collect());
     }
 
     public function applicationLogs(ApplicationLogReader $logReader): JsonResponse
@@ -65,17 +68,5 @@ class BridgeController extends Controller
             'success' => true,
             'data' => $data,
         ]);
-    }
-
-    private function notImplemented(string $capability): JsonResponse
-    {
-        return response()->json([
-            'success' => false,
-            'error' => [
-                'code' => 'capability_not_implemented',
-                'message' => 'This monitoring capability is not available in this bridge version.',
-                'capability' => $capability,
-            ],
-        ], 501);
     }
 }
