@@ -3,9 +3,9 @@
 namespace Nadi\LaravelAgent\Monitoring;
 
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class MonitoringMetricsRecorder
