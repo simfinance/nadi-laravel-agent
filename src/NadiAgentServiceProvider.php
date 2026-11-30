@@ -2,8 +2,18 @@
 
 namespace Nadi\LaravelAgent;
 
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
+use Nadi\LaravelAgent\Monitoring\MonitoringMetricsRecorder;
 
 class NadiAgentServiceProvider extends ServiceProvider
 {
@@ -18,6 +28,65 @@ class NadiAgentServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadRoutesFrom(__DIR__ . '/../routes/api.php');
+
+        Event::listen(
+            RequestHandled::class,
+            static function (RequestHandled $event): void {
+                app(MonitoringMetricsRecorder::class)->recordRequest(
+                    $event->request,
+                    $event->response
+                );
+            }
+        );
+
+        Event::listen(
+            MessageLogged::class,
+            static function (MessageLogged $event): void {
+                app(MonitoringMetricsRecorder::class)->recordException($event);
+            }
+        );
+
+        Event::listen(
+            JobProcessing::class,
+            static function (): void {
+                app(MonitoringMetricsRecorder::class)->recordQueueActivity();
+            }
+        );
+
+        Event::listen(
+            JobProcessed::class,
+            static function (): void {
+                app(MonitoringMetricsRecorder::class)->recordQueueProcessed();
+            }
+        );
+
+        Event::listen(
+            JobFailed::class,
+            static function (): void {
+                app(MonitoringMetricsRecorder::class)->recordQueueFailed();
+            }
+        );
+
+        Event::listen(
+            ScheduledTaskStarting::class,
+            static function (): void {
+                app(MonitoringMetricsRecorder::class)->recordSchedulerActivity();
+            }
+        );
+
+        Event::listen(
+            ScheduledTaskFinished::class,
+            static function (): void {
+                app(MonitoringMetricsRecorder::class)->recordSchedulerFinished();
+            }
+        );
+
+        Event::listen(
+            ScheduledTaskFailed::class,
+            static function (): void {
+                app(MonitoringMetricsRecorder::class)->recordSchedulerFailed();
+            }
+        );
 
         if ($this->app->runningInConsole()) {
             $this->commands([
