@@ -522,6 +522,12 @@ class PrivilegedProvisioner
     {
         clearstatcache(true, $path);
 
+        if (! file_exists($path) && ! is_link($path)) {
+            throw new RuntimeException(
+                $label . ' is not installed. Install the signed NADI provisioning-helper OS package and configure the exact non-interactive sudo authorization before running php artisan nadi:install.'
+            );
+        }
+
         $segments = array_values(array_filter(
             explode(DIRECTORY_SEPARATOR, dirname($path)),
             static fn (string $segment): bool => $segment !== ''
