@@ -12,11 +12,11 @@ System provisioning is performed only by a separately installed, root-owned help
 /usr/libexec/nadi/nadi-provision
 ```
 
-The helper is distributed as a signed, architecture-specific Debian package containing only the helper executable at the fixed path. Infrastructure provisions the root-owned NADI APT source, dedicated archive keyring, package-origin pinning, release-verification public key, and fixed bootstrap executable at `/usr/libexec/nadi/nadi-apt-bootstrap`. The bootstrap executable independently verifies the signed Central release manifest and derives the exact helper package version before invoking fixed APT argument vectors. Artisan must never invoke apt-get or dpkg directly through sudo, or execute package-local files as root. Composer scripts must never perform privileged provisioning.
+The helper is distributed as a signed, architecture-specific Debian package containing only the helper executable at the fixed path. Infrastructure provisions the root-owned NADI APT source, dedicated archive keyring, and fixed bootstrap executable at `/usr/libexec/nadi/nadi-apt-bootstrap`. The bootstrap executable embeds the pinned raw Ed25519 release-verification public key, independently verifies the signed Central release manifest, isolates APT to the NADI source/list/cache, and derives the exact helper package version before invoking fixed APT argument vectors. Artisan must never invoke apt-get or dpkg directly through sudo, or execute package-local files as root. Composer scripts must never perform privileged provisioning.
 
 The only supported Artisan caller is the application deployment user. Do not run Composer or `php artisan nadi:install` as root: Laravel bootstrap, service providers, and package code execute before the command handler can perform its preflight.
 
-The deployment user invokes only the fixed APT bootstrap executable and the fixed provisioning helper through `/usr/bin/sudo -n`. No direct APT, dpkg, shell, or other root command is authorized. The APT source, keyring, package-origin pinning, release-verification key, bootstrap executable, and sudoers policy remain infrastructure-owned trust anchors.
+The deployment user invokes only the fixed APT bootstrap executable and the fixed provisioning helper through `/usr/bin/sudo -n`. No direct APT, dpkg, shell, or other root command is authorized. The APT source, keyring, bootstrap executable, and sudoers policy remain infrastructure-owned trust anchors.
 
 For the non-root case, the server administrator must create a sudoers entry for the exact Unix account that runs `php artisan nadi:install`. Example template (replace `<installer-user>` with the verified account; do not copy the placeholder literally):
 
@@ -133,9 +133,9 @@ The remaining release-blocking work is to finish installer-managed Bridge identi
 
 ## Fail-closed requirements
 
-Until the signed NADI APT repository, root-owned APT source/keyring and package-origin pinning, release-verification public key, root-owned APT bootstrap executable, exact bootstrap/helper sudoers policy, Artisan bootstrap adapter, helper implementation and protocol tests, independent runtime identity verification, enrollment handoff, rollback, and post-install verification are implemented and tested:
+Until the signed NADI APT repository, root-owned isolated APT source/keyring, root-owned APT bootstrap executable with its embedded release trust key, exact bootstrap/helper sudoers policy, Artisan bootstrap adapter, helper implementation and protocol tests, independent runtime identity verification, enrollment handoff, rollback, and post-install verification are implemented and tested:
 
-- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the APT trust configuration, bootstrap executable, release-verification key, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
+- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the APT trust configuration, bootstrap executable, embedded release trust key, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
 - No fallback to direct `dpkg`, shell commands, arbitrary package names, or alternate helper paths is permitted.
 - No Agent enrollment is submitted.
 - No systemd service is enabled or started.
