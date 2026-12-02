@@ -22,7 +22,7 @@ The Artisan installer may bootstrap the NADI provisioning helper through the hos
 The bootstrap trust chain is:
 
 1. Infrastructure provisions a root-owned NADI APT source definition and a dedicated NADI archive keyring through its trusted host-management channel.
-2. The APT source uses `Signed-By` to bind the NADI repository to that dedicated keyring. The repository publishes signed `InRelease` metadata and architecture-specific `nadi-provision-helper` packages.
+2. The APT source uses `Signed-By` to bind the NADI repository to that dedicated OpenPGP archive keyring. This APT archive key is a separate trust anchor from the existing raw Ed25519 Agent manifest-signing key. The repository publishes signed `InRelease` metadata and architecture-specific `nadi-provision-helper` packages.
 3. Infrastructure provisions sudoers authorization for the exact deployment account and the fixed APT/helper commands below.
 4. Artisan downloads and verifies the signed Central Agent release manifest and stages the matching Agent artifact as it does today.
 5. Artisan invokes only the fixed, non-interactive APT update and package-install commands through `/usr/bin/sudo -n`.
@@ -46,7 +46,7 @@ Replace `<installer-user>` with the exact non-root Unix account that runs Artisa
 
 The package must use the exact argument vectors above. It must not accept a caller-selected package name, version, repository, APT option, command, service name, path, user, group, or file mode. No wildcard, shell, `dpkg`, `apt`, `aptitude`, general root command, or interactive sudo authorization is permitted.
 
-The APT source file, archive keyring, and any APT pinning policy must be root-owned and not writable by the deployment user. The installer validates the expected source configuration and dedicated keyring path before invoking APT. The NADI package origin must be pinned so an unrelated configured repository cannot satisfy the package name.
+The APT source file, OpenPGP archive keyring, and APT pinning policy must be root-owned and not writable by the deployment user. The installer validates the expected source configuration, dedicated keyring path, and candidate package origin before invoking APT. The NADI package origin must be pinned so an unrelated configured repository cannot satisfy the package name. The APT archive signing key must be held under separate protected custody; it must not be derived from or substituted with the existing raw Ed25519 manifest-signing key.
 
 The package is intentionally installed without dependencies or maintainer scripts. CI must fail if the package contains any maintainer script, additional file, dependency, or unexpected owner/mode. The only payload is:
 
@@ -102,7 +102,7 @@ Positive:
 - The non-root deployment user, non-root `nadi-agent` runtime, enrollment boundary, and Activation Gate remain unchanged.
 
 Costs and release gates:
-- NADI must operate a signed APT repository for AMD64 and ARM64.
+- NADI must operate a signed APT repository for AMD64 and ARM64, with a separately managed OpenPGP archive-signing key.
 - Infrastructure must install the APT trust anchor and exact sudoers policy once.
 - The package release pipeline must publish and verify the APT repository metadata and package version before publishing the matching Agent manifest.
 - The Laravel Bridge needs dedicated APT bootstrap, package identity, sudo policy, failure, and rollback tests.
