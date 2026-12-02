@@ -69,7 +69,11 @@ class PrivilegedProvisionerTest extends TestCase
             self::fail('Expected the missing privileged helper to be rejected.');
         } catch (RuntimeException $exception) {
             self::assertStringContainsString(
-                'NADI provisioning helper',
+                'NADI provisioning helper is not installed',
+                $exception->getMessage()
+            );
+            self::assertStringContainsString(
+                'signed NADI provisioning-helper OS package',
                 $exception->getMessage()
             );
         }
