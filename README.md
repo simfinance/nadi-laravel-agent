@@ -12,12 +12,23 @@ Private Composer package that integrates a Laravel application with the NADI Age
 
 ## Installation
 
-The package is distributed through the private NADI Composer repository. The deployment environment must be provisioned with the repository endpoint and Composer authentication before running:
+The package is distributed through the private NADI Composer repository. The deployment environment must be provisioned with the repository endpoint and Composer authentication before running.
+
+For an immutable stable package release:
 
 ```bash
 composer require nadi/laravel-agent
 php artisan nadi:install
 ```
+
+For the current release-candidate branch before its Composer version tag is published, explicitly request the branch with its development stability:
+
+```bash
+composer require nadi/laravel-agent:dev-release-candidate/bridge-v0.7.6-rc1@dev
+php artisan nadi:install
+```
+
+The explicit `@dev` constraint is limited to this candidate branch. Do not use it as the production installation command; production consumers must use an immutable stable package tag.
 
 Do not upload this repository or its ZIP archive to a customer application server. Customers install the package through Composer; Agent binaries are delivered as package resources.
 
