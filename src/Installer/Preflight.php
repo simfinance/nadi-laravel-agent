@@ -22,6 +22,13 @@ class Preflight
             'application_name' => trim((string) config('app.name')) !== '',
             'application_environment' => trim((string) config('app.env')) !== '',
             'systemd' => is_executable('/usr/bin/systemctl') || is_executable('/bin/systemctl'),
+            'supported_os' => $this->isSupportedOs(),
+            'apt_package_manager' => is_executable('/usr/bin/apt-get')
+                && is_executable('/usr/bin/dpkg')
+                && is_executable('/usr/bin/dpkg-query'),
+            'apt_sandbox_user' => $this->hasAptSandboxUser(),
+            'nadi_apt_source' => $this->hasTrustedNadiAptSource(),
+            'nadi_apt_keyring' => $this->isTrustedRootFile('/usr/share/keyrings/nadi-archive-keyring.gpg'),
             'sodium' => extension_loaded('sodium'),
             'posix' => extension_loaded('posix'),
             'installer_non_root' => function_exists('posix_geteuid') && posix_geteuid() !== 0,
@@ -44,6 +51,107 @@ class Preflight
                 ? $phpFpmIdentities[0]
                 : null,
         ];
+    }
+
+
+    private function isSupportedOs(): bool
+    {
+        $contents = @file_get_contents('/etc/os-release');
+
+        if (! is_string($contents) || $contents === '') {
+            return false;
+        }
+
+        preg_match('/^ID=(?:"([^"]+)"|([^\\s]+))$/m', $contents, $idMatch);
+        preg_match('/^ID_LIKE=(?:"([^"]+)"|([^\\s]+))$/m', $contents, $idLikeMatch);
+
+        $id = strtolower((string) ($idMatch[1] ?? $idMatch[2] ?? ''));
+        $idLike = preg_split(
+            '/\\s+/',
+            strtolower((string) ($idLikeMatch[1] ?? $idLikeMatch[2] ?? '')),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        ) ?: [];
+
+        return in_array($id, ['ubuntu', 'debian'], true)
+            || array_intersect($idLike, ['ubuntu', 'debian']) !== [];
+    }
+
+    private function hasAptSandboxUser(): bool
+    {
+        if (! function_exists('posix_getpwnam')) {
+            return false;
+        }
+
+        $account = posix_getpwnam('_apt');
+
+        return is_array($account)
+            && isset($account['uid'])
+            && (int) $account['uid'] > 0;
+    }
+
+    private function hasTrustedNadiAptSource(): bool
+    {
+        $path = '/etc/apt/sources.list.d/nadi.list';
+
+        if (! $this->isTrustedRootFile($path)) {
+            return false;
+        }
+
+        $contents = @file_get_contents($path);
+
+        if (! is_string($contents)) {
+            return false;
+        }
+
+        $activeLines = array_values(array_filter(
+            array_map('trim', explode("\n", $contents)),
+            static fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#')
+        ));
+
+        if (count($activeLines) !== 1) {
+            return false;
+        }
+
+        $fields = preg_split('/\\s+/', $activeLines[0]) ?: [];
+
+        if (
+            count($fields) !== 5
+            || $fields[0] !== 'deb'
+            || $fields[1] !== '[signed-by=/usr/share/keyrings/nadi-archive-keyring.gpg]'
+            || ! str_starts_with($fields[2], 'https://')
+            || $fields[3] === ''
+            || $fields[4] !== 'main'
+        ) {
+            return false;
+        }
+
+        $repositoryUrl = parse_url($fields[2]);
+
+        return is_array($repositoryUrl)
+            && ($repositoryUrl['scheme'] ?? null) === 'https'
+            && ! empty($repositoryUrl['host'])
+            && ! isset($repositoryUrl['user'])
+            && ! isset($repositoryUrl['pass'])
+            && ! isset($repositoryUrl['query'])
+            && ! isset($repositoryUrl['fragment']);
+    }
+
+    private function isTrustedRootFile(string $path): bool
+    {
+        clearstatcache(true, $path);
+
+        if (is_link($path)) {
+            return false;
+        }
+
+        $metadata = lstat($path);
+
+        return is_array($metadata)
+            && (($metadata['mode'] & 0170000) === 0100000)
+            && $metadata['uid'] === 0
+            && $metadata['size'] > 0
+            && (($metadata['mode'] & 0022) === 0);
     }
 
     public function detectPhpFpmRuntimeIdentity(string $configurationRoot = '/etc/php'): ?array
