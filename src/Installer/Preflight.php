@@ -63,18 +63,10 @@ class Preflight
         }
 
         preg_match('/^ID=(?:"([^"]+)"|([^\\s]+))$/m', $contents, $idMatch);
-        preg_match('/^ID_LIKE=(?:"([^"]+)"|([^\\s]+))$/m', $contents, $idLikeMatch);
 
         $id = strtolower((string) ($idMatch[1] ?? $idMatch[2] ?? ''));
-        $idLike = preg_split(
-            '/\\s+/',
-            strtolower((string) ($idLikeMatch[1] ?? $idLikeMatch[2] ?? '')),
-            -1,
-            PREG_SPLIT_NO_EMPTY
-        ) ?: [];
 
-        return in_array($id, ['ubuntu', 'debian'], true)
-            || array_intersect($idLike, ['ubuntu', 'debian']) !== [];
+        return in_array($id, ['ubuntu', 'debian'], true);
     }
 
     private function hasAptSandboxUser(): bool
