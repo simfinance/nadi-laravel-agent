@@ -1,6 +1,6 @@
 # Privileged Provisioning Boundary
 
-Status: Three-operation protocol accepted. Helper acquisition is superseded by [ADR-0004](../adr/ADR-0004-artisan-managed-signed-helper-bootstrap.md): Artisan will bootstrap the signed helper through the trusted NADI APT repository using exact sudo authorization. Implementation and release validation are pending.
+Status: Three-operation protocol accepted. Helper acquisition is governed by [ADR-0004](../adr/ADR-0004-artisan-managed-signed-helper-bootstrap.md): Artisan uses a fixed, infrastructure-managed root bootstrap executable to install the exact signed helper package through the trusted NADI APT repository. Implementation and release validation are pending.
 
 ## Security boundary
 
@@ -12,21 +12,20 @@ System provisioning is performed only by a separately installed, root-owned help
 /usr/libexec/nadi/nadi-provision
 ```
 
-The helper is distributed as a signed, architecture-specific Debian package containing only the helper executable at the fixed path. Infrastructure provisions the root-owned NADI APT source and dedicated archive keyring once. The explicit Artisan installer invokes the trusted APT package manager through the exact sudo commands in ADR-0004; APT verifies signed repository metadata and package hashes before installing the helper. Artisan must never invoke dpkg directly or execute package-local files as root. Composer scripts must never perform privileged provisioning.
+The helper is distributed as a signed, architecture-specific Debian package containing only the helper executable at the fixed path. Infrastructure provisions the root-owned NADI APT source, dedicated archive keyring, package-origin pinning, release-verification public key, and fixed bootstrap executable at `/usr/libexec/nadi/nadi-apt-bootstrap`. The bootstrap executable independently verifies the signed Central release manifest and derives the exact helper package version before invoking fixed APT argument vectors. Artisan must never invoke apt-get or dpkg directly through sudo, or execute package-local files as root. Composer scripts must never perform privileged provisioning.
 
 The only supported Artisan caller is the application deployment user. Do not run Composer or `php artisan nadi:install` as root: Laravel bootstrap, service providers, and package code execute before the command handler can perform its preflight.
 
-The deployment user invokes only the two fixed APT bootstrap commands and the fixed helper command through `/usr/bin/sudo -n`. No other root command is authorized. The APT source, keyring, and sudoers policy remain infrastructure-owned trust anchors.
+The deployment user invokes only the fixed APT bootstrap executable and the fixed provisioning helper through `/usr/bin/sudo -n`. No direct APT, dpkg, shell, or other root command is authorized. The APT source, keyring, package-origin pinning, release-verification key, bootstrap executable, and sudoers policy remain infrastructure-owned trust anchors.
 
 For the non-root case, the server administrator must create a sudoers entry for the exact Unix account that runs `php artisan nadi:install`. Example template (replace `<installer-user>` with the verified account; do not copy the placeholder literally):
 
 ```sudoers
-<installer-user> ALL=(root) NOPASSWD: /usr/bin/apt-get update
-<installer-user> ALL=(root) NOPASSWD: /usr/bin/apt-get install -y --no-install-recommends --no-remove nadi-provision-helper
+<installer-user> ALL=(root) NOPASSWD: /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin
 <installer-user> ALL=(root) NOPASSWD: /usr/libexec/nadi/nadi-provision --request-stdin
 ```
 
-The sudoers file must be root-owned, mode `0440`, and validated with `visudo -cf`. Do not grant a wildcard, shell, general root command, or arbitrary helper argument. The package never requests, stores, or forwards the sudo password. If the exact non-interactive authorization is absent, installation stops before provisioning or enrollment. The package must reject UID 0 before downloading a release or invoking the helper.
+The sudoers file must be root-owned, mode `0440`, and validated with `visudo -cf`. Do not grant direct APT/dpkg execution, a wildcard, shell, general root command, or arbitrary helper argument. The package never requests, stores, or forwards the sudo password. If the exact non-interactive authorization is absent, installation stops before provisioning or enrollment. The package must reject UID 0 before downloading a release or invoking the helper.
 
 The helper must be owned by root, must not be writable by group or other users, and must not resolve through a symbolic link. The sudoers policy must authorize only this exact helper invocation, without a shell, wildcard command, or arbitrary executable argument.
 
@@ -134,9 +133,9 @@ The remaining release-blocking work is to finish installer-managed Bridge identi
 
 ## Fail-closed requirements
 
-Until the signed NADI APT repository, root-owned APT source/keyring, exact APT/helper sudoers policy, Artisan bootstrap adapter, helper implementation and protocol tests, independent runtime identity verification, enrollment handoff, rollback, and post-install verification are implemented and tested:
+Until the signed NADI APT repository, root-owned APT source/keyring and package-origin pinning, release-verification public key, root-owned APT bootstrap executable, exact bootstrap/helper sudoers policy, Artisan bootstrap adapter, helper implementation and protocol tests, independent runtime identity verification, enrollment handoff, rollback, and post-install verification are implemented and tested:
 
-- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the APT trust configuration, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
+- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the APT trust configuration, bootstrap executable, release-verification key, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
 - No fallback to direct `dpkg`, shell commands, arbitrary package names, or alternate helper paths is permitted.
 - No Agent enrollment is submitted.
 - No systemd service is enabled or started.
