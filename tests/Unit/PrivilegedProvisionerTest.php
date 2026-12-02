@@ -94,7 +94,7 @@ class PrivilegedProvisionerTest extends TestCase
             '/usr/libexec/nadi/nadi-apt-bootstrap'
         );
 
-        $method = new \\ReflectionMethod($provisioner, 'bootstrapInvocationCommand');
+        $method = new \ReflectionMethod($provisioner, 'bootstrapInvocationCommand');
 
         self::assertSame(
             [
