@@ -135,7 +135,7 @@ The remaining release-blocking work is to finish installer-managed Bridge identi
 
 Until the signed NADI APT repository, root-owned isolated APT source/keyring, root-owned APT bootstrap executable with its embedded release trust key, exact bootstrap/helper sudoers policy, Artisan bootstrap adapter, helper implementation and protocol tests, independent runtime identity verification, enrollment handoff, rollback, and post-install verification are implemented and tested:
 
-- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the APT trust configuration, bootstrap executable, embedded release trust key, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
+- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the isolated APT source/keyring, bootstrap executable, embedded release trust key, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
 - No fallback to direct `dpkg`, shell commands, arbitrary package names, or alternate helper paths is permitted.
 - No Agent enrollment is submitted.
 - No systemd service is enabled or started.
