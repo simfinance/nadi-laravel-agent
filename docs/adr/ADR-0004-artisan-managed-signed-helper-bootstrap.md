@@ -33,13 +33,13 @@ It must be root-owned, mode `0755`, non-writable by group/other, non-symlinked, 
 /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin
 ```
 
-The request is one bounded JSON document on standard input containing the exact signed Central release manifest and detached signature. The bootstrap executable independently verifies the manifest using the root-owned NADI release public key provisioned by infrastructure. It validates the product, trusted key ID/fingerprint, manifest schema, release version, and supported architecture before using the version. It must not trust a caller-supplied package name, version, repository, APT option, path, command, service name, user, group, or file mode.
+The request is one bounded JSON document on standard input containing the exact signed Central release manifest and detached signature. The bootstrap executable independently verifies the manifest using the NADI release public key and fingerprint embedded in its trusted binary build. It validates the product, trusted key ID/fingerprint, manifest schema, release version, and supported architecture before using the version. It must not trust a caller-supplied package name, version, repository, APT option, path, command, service name, user, group, or file mode.
 
 The bootstrap executable then invokes only fixed absolute APT commands through an argument vector (never a shell):
 - `/usr/bin/apt-get update`
 - `/usr/bin/apt-get install -y --no-install-recommends --no-remove nadi-provision-helper=<version-from-verified-manifest>`
 
-The exact package version is derived only from the independently verified manifest. The bootstrap executable validates the root-owned NADI APT source, dedicated archive keyring, and package-origin pinning before invoking APT. The APT source uses `Signed-By` to bind the NADI repository to that dedicated OpenPGP archive keyring. The repository publishes signed `InRelease` metadata and architecture-specific `nadi-provision-helper` packages. The APT archive key is a separate trust anchor from the raw Ed25519 Agent manifest-signing key.
+The exact package version is derived only from the independently verified manifest. The bootstrap executable validates the root-owned NADI APT source and dedicated archive keyring before invoking APT. The source is one HTTPS binary-repository entry and uses `Signed-By` to bind the NADI repository to that dedicated OpenPGP archive keyring. The bootstrap overrides APT source, preference, package-list, and cache paths so only this NADI source is visible to the helper bootstrap; unrelated host repositories cannot satisfy the package name. The repository publishes signed `InRelease` metadata and architecture-specific `nadi-provision-helper` packages. The APT archive key is a separate trust anchor from the raw Ed25519 Agent manifest-signing key.
 
 The helper package is constrained to the expected package name and exact version from the signed manifest. It contains exactly the fixed helper executable, with no maintainer scripts or dependencies. The package version and architecture must match the selected Agent release. If the exact package version is unavailable from the pinned NADI origin, bootstrap stops without installing a different version.
 
@@ -69,7 +69,7 @@ Replace `<installer-user>` with the exact non-root Unix account that runs Artisa
 
 No direct sudo authorization is granted for `apt-get`, `apt`, `aptitude`, `dpkg`, a shell, a general root command, or any other executable. No wildcard or caller-selected command argument is permitted. The bootstrap executable accepts only the fixed `--request-stdin` invocation and a bounded, strict request schema.
 
-The APT source file, OpenPGP archive keyring, package-origin pinning policy, release-verification public key, bootstrap executable, and sudoers policy must be root-owned and not writable by the deployment user. The NADI package origin must be pinned so an unrelated configured repository cannot satisfy the package name. The APT archive signing key must be held under separate protected custody; it must not be derived from or substituted with the existing raw Ed25519 manifest-signing key.
+The APT source file, OpenPGP archive keyring, bootstrap executable, and sudoers policy must be root-owned and not writable by the deployment user. The bootstrap uses a dedicated source-list file and isolated package-list/cache directories, so no unrelated configured repository can satisfy the package name. The APT archive signing key must be held under separate protected custody; it must not be derived from or substituted with the existing raw Ed25519 manifest-signing key.
 
 The package is intentionally installed without dependencies or maintainer scripts. CI must fail if the package contains any maintainer script, additional file, dependency, or unexpected owner/mode. The only payload is:
 
@@ -79,7 +79,7 @@ The helper remains the same release binary whose bytes are covered by the signed
 
 ## Installer behavior and fail-closed sequence
 
-- Preflight rejects UID 0 and validates the deployment account, sudo, APT binary, root-owned NADI APT source/keyring/pinning configuration, root-owned release-verification key and bootstrap executable, supported OS/architecture, disk space, and network access.
+- Preflight rejects UID 0 and validates the deployment account, sudo, APT binary, root-owned NADI APT source/keyring configuration, root-owned bootstrap executable, supported OS/architecture, disk space, and network access.
 - The signed Central manifest and selected Agent artifact are verified before the helper package is installed.
 - Artisan invokes only `/usr/bin/sudo -n -- /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin`, passing the exact signed manifest and detached signature on standard input.
 - The bootstrap executable independently verifies the signed manifest, validates the NADI APT trust configuration and package origin, and installs the exact package version derived from that manifest using fixed APT argument vectors.
@@ -96,8 +96,7 @@ The only remaining host-level prerequisites are:
 
 - NADI APT repository source configured with a dedicated `Signed-By` keyring.
 - The matching NADI archive public key installed through a trusted infrastructure channel.
-- Root-owned NADI release-verification public key installed through a trusted infrastructure channel.
-- Root-owned `/usr/libexec/nadi/nadi-apt-bootstrap` executable installed through a trusted infrastructure channel.
+- Root-owned `/usr/libexec/nadi/nadi-apt-bootstrap` executable installed through a trusted infrastructure channel; it embeds the pinned raw Ed25519 release-verification public key and fingerprint.
 - Exact sudoers entries above for the deployment account.
 - Supported Ubuntu/Debian release and architecture, with APT and systemd available.
 - Network access to the configured NADI APT repository and NADI Central.
@@ -130,7 +129,7 @@ Positive:
 
 Costs and release gates:
 - NADI must operate a signed APT repository for AMD64 and ARM64, with a separately managed OpenPGP archive-signing key.
-- Infrastructure must install the APT trust anchor, release-verification public key, root-owned bootstrap executable, and exact sudoers policy once.
+- Infrastructure must install the APT trust anchor, root-owned bootstrap executable, and exact sudoers policy once.
 - The package release pipeline must publish and verify the APT repository metadata and package version before publishing the matching Agent manifest.
 - The Laravel Bridge needs dedicated bootstrap adapter, manifest verification, package identity, sudo policy, failure, and rollback tests.
 - End-to-end testing is required on disposable supported Ubuntu hosts before production use.
