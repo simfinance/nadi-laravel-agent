@@ -92,6 +92,14 @@ The helper remains the same release binary whose bytes are covered by the signed
 
 ## Infrastructure prerequisites
 
+The trusted APT source uses the signed static repository published by the Agent repository's GitHub Pages deployment:
+
+```text
+deb [signed-by=/usr/share/keyrings/nadi-archive-keyring.gpg] https://simfinance.github.io/nadi-agent/apt rc main
+```
+
+Use `stable` instead of `rc` for stable installations. The repository is generated and served through GitHub Actions and GitHub Pages; no separately managed domain, DNS zone, object storage, or CDN is required for the current distribution design.
+
 The only remaining host-level prerequisites are:
 
 - NADI APT repository source configured with a dedicated `Signed-By` keyring.
