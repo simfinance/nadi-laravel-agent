@@ -35,6 +35,10 @@ class InstallCommand extends Command
                 $applicationTargets
             );
             $preflight->assertSupported($result);
+
+            // Validate the trusted root-owned provisioning boundary before prompting
+            // for Central details or downloading an Agent release.
+            $provisioner->assertAvailable();
         } catch (Throwable $exception) {
             $this->error($exception->getMessage());
 
@@ -123,15 +127,6 @@ class InstallCommand extends Command
             $manifest['version'],
             $binaryPath
         ));
-
-        try {
-            $provisioner->assertAvailable();
-        } catch (Throwable $exception) {
-            $this->error($exception->getMessage());
-            $this->warn('The verified Agent binary remains in private staging. No privileged command or enrollment was executed.');
-
-            return self::FAILURE;
-        }
 
         try {
             $provisioned = $provisioner->installAgent(
