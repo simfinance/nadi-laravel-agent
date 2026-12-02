@@ -13,6 +13,12 @@ class PrivilegedProvisioner
 
     private const HELPER_PATH = '/usr/libexec/nadi/nadi-provision';
 
+    private const BOOTSTRAP_PATH = '/usr/libexec/nadi/nadi-apt-bootstrap';
+
+    private const BOOTSTRAP_PACKAGE_NAME = 'nadi-provision-helper';
+
+    private const MAXIMUM_BOOTSTRAP_REQUEST_BYTES = 2097152;
+
     private const MAXIMUM_REQUEST_BYTES = 65536;
 
     private const MAXIMUM_RESPONSE_BYTES = 4096;
@@ -20,14 +26,15 @@ class PrivilegedProvisioner
     public function __construct(
         private readonly string $helperPath = self::HELPER_PATH,
         private readonly string $sudoPath = self::SUDO_PATH,
-        private readonly ?int $effectiveUid = null
+        private readonly ?int $effectiveUid = null,
+        private readonly string $bootstrapPath = self::BOOTSTRAP_PATH
     ) {
     }
 
     public function assertAvailable(): void
     {
         $this->assertDeploymentUser();
-        $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
+        $this->assertTrustedExecutable($this->bootstrapPath, 'NADI APT bootstrap');
         $this->assertTrustedExecutable($this->sudoPath, 'sudo');
     }
 
@@ -62,6 +69,19 @@ class PrivilegedProvisioner
             '-n',
             '--',
             $this->helperPath,
+            '--request-stdin',
+        ];
+    }
+
+    private function bootstrapInvocationCommand(): array
+    {
+        $this->assertDeploymentUser();
+
+        return [
+            $this->sudoPath,
+            '-n',
+            '--',
+            $this->bootstrapPath,
             '--request-stdin',
         ];
     }
@@ -244,6 +264,9 @@ class PrivilegedProvisioner
         $enrollmentPayload = null;
 
         try {
+            $this->bootstrapHelper($signedRelease);
+            $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
+
             $installed = $this->invokeOperation([
                 'protocol_version' => 1,
                 'operation' => 'install_agent',
@@ -321,6 +344,172 @@ class PrivilegedProvisioner
 
             unset($enrollmentPayload, $enrollmentManifestBase64, $releasePayload);
         }
+    }
+
+
+    private function bootstrapHelper(array $signedRelease): void
+    {
+        $manifestJson = $signedRelease['manifest_json'] ?? null;
+        $signature = $signedRelease['signature'] ?? null;
+        $manifest = $signedRelease['manifest'] ?? null;
+
+        if (
+            ! is_string($manifestJson)
+            || $manifestJson === ''
+            || ! is_string($signature)
+            || $signature === ''
+            || ! is_array($manifest)
+            || ($manifest['product'] ?? null) !== 'nadi-agent'
+            || ! is_string($manifest['version'] ?? null)
+            || ! preg_match('/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $manifest['version'])
+        ) {
+            throw new RuntimeException('Verified signed release material is incomplete or invalid for helper bootstrap.');
+        }
+
+        $architecture = match (php_uname('m')) {
+            'x86_64', 'amd64' => 'amd64',
+            'aarch64', 'arm64' => 'arm64',
+            default => throw new RuntimeException('Unsupported CPU architecture for NADI helper bootstrap.'),
+        };
+
+        $matchingArtifacts = array_values(array_filter(
+            $manifest['artifacts'] ?? [],
+            static fn (array $artifact): bool =>
+                ($artifact['os'] ?? null) === 'linux'
+                && ($artifact['architecture'] ?? null) === $architecture
+        ));
+
+        if (count($matchingArtifacts) !== 1) {
+            throw new RuntimeException('Signed release manifest must contain exactly one matching Linux helper architecture.');
+        }
+
+        $request = [
+            'protocol_version' => 1,
+            'manifest_base64' => base64_encode($manifestJson),
+            'signature_base64' => $signature,
+        ];
+
+        try {
+            $requestBody = json_encode(
+                $request,
+                JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+            );
+        } catch (JsonException $exception) {
+            throw new RuntimeException('Unable to encode the signed helper bootstrap request.', 0, $exception);
+        }
+
+        if (strlen($requestBody) > self::MAXIMUM_BOOTSTRAP_REQUEST_BYTES) {
+            throw new RuntimeException('Signed helper bootstrap request exceeds the allowed size.');
+        }
+
+        $process = new Process($this->bootstrapInvocationCommand());
+        $stdin = $requestBody . "\n";
+        $process->setInput($stdin);
+        $process->setTimeout(660);
+        $process->setEnv([
+            'NADI_ENROLLMENT_TOKEN' => false,
+            'NADI_AGENT_TOKEN' => false,
+        ]);
+
+        try {
+            try {
+                $process->run();
+            } catch (Throwable $exception) {
+                throw new RuntimeException(
+                    'NADI helper package bootstrap could not be completed. No Agent provisioning or enrollment was attempted.',
+                    0,
+                    $exception
+                );
+            }
+
+            if (! $process->isSuccessful()) {
+                throw new RuntimeException(
+                    'NADI helper package bootstrap returned a non-zero exit status. No Agent provisioning or enrollment was attempted.'
+                );
+            }
+
+            try {
+                $response = $this->decodeBootstrapResponse($process->getOutput());
+            } catch (Throwable $exception) {
+                throw new RuntimeException(
+                    'NADI helper package bootstrap exited without a valid result envelope. No Agent provisioning or enrollment was attempted.',
+                    0,
+                    $exception
+                );
+            }
+
+            if (
+                $response['success'] !== true
+                || $response['package_name'] !== self::BOOTSTRAP_PACKAGE_NAME
+                || $response['package_version'] !== $manifest['version']
+                || $response['architecture'] !== $architecture
+            ) {
+                throw new RuntimeException(
+                    'NADI helper package bootstrap result does not match the signed Agent release. No Agent provisioning or enrollment was attempted.'
+                );
+            }
+        } finally {
+            if (function_exists('sodium_memzero')) {
+                sodium_memzero($requestBody);
+                sodium_memzero($stdin);
+            }
+
+            unset($process, $requestBody, $request);
+        }
+    }
+
+    public function decodeBootstrapResponse(string $responseBody): array
+    {
+        if (
+            $responseBody === ''
+            || strlen($responseBody) > self::MAXIMUM_RESPONSE_BYTES
+        ) {
+            throw new RuntimeException('NADI APT bootstrap response is empty or too large.');
+        }
+
+        try {
+            $response = json_decode(
+                $responseBody,
+                true,
+                16,
+                JSON_THROW_ON_ERROR
+            );
+        } catch (JsonException $exception) {
+            throw new RuntimeException('NADI APT bootstrap returned invalid JSON.', 0, $exception);
+        }
+
+        if (! is_array($response) || array_is_list($response)) {
+            throw new RuntimeException('NADI APT bootstrap response must be a JSON object.');
+        }
+
+        $expectedKeys = [
+            'protocol_version',
+            'success',
+            'package_name',
+            'package_version',
+            'architecture',
+        ];
+
+        $actualKeys = array_keys($response);
+        sort($expectedKeys);
+        sort($actualKeys);
+
+        if ($actualKeys !== $expectedKeys) {
+            throw new RuntimeException('NADI APT bootstrap response fields are invalid.');
+        }
+
+        if (
+            $response['protocol_version'] !== 1
+            || ! is_bool($response['success'])
+            || ! is_string($response['package_name'])
+            || ! is_string($response['package_version'])
+            || ! is_string($response['architecture'])
+            || ! in_array($response['architecture'], ['amd64', 'arm64'], true)
+        ) {
+            throw new RuntimeException('NADI APT bootstrap response values are invalid.');
+        }
+
+        return $response;
     }
 
     private function assertCentralSourceIps(array $addresses): void
@@ -524,7 +713,7 @@ class PrivilegedProvisioner
 
         if (! file_exists($path) && ! is_link($path)) {
             throw new RuntimeException(
-                $label . ' is not installed. Install the signed NADI provisioning-helper OS package and configure the exact non-interactive sudo authorization before running php artisan nadi:install.'
+                $label . ' is not installed or does not meet the root-owned executable policy. Verify the infrastructure-managed NADI bootstrap executable, sudo, and exact non-interactive sudo authorization before running php artisan nadi:install.'
             );
         }
 
