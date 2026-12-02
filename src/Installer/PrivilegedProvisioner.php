@@ -713,7 +713,7 @@ class PrivilegedProvisioner
 
         if (! file_exists($path) && ! is_link($path)) {
             throw new RuntimeException(
-                $label . ' is not installed. Verify the infrastructure-managed NADI bootstrap executable and exact non-interactive sudo authorization before running php artisan nadi:install.'
+                $label . ' is not installed or does not meet the root-owned executable policy. Verify the infrastructure-managed NADI bootstrap executable, sudo, and exact non-interactive sudo authorization before running php artisan nadi:install.'
             );
         }
 
