@@ -405,7 +405,7 @@ class PrivilegedProvisioner
         $process = new Process($this->bootstrapInvocationCommand());
         $stdin = $requestBody . "\n";
         $process->setInput($stdin);
-        $process->setTimeout(600);
+        $process->setTimeout(660);
         $process->setEnv([
             'NADI_ENROLLMENT_TOKEN' => false,
             'NADI_AGENT_TOKEN' => false,
