@@ -4,6 +4,8 @@ Status: Three-operation protocol accepted. Helper acquisition is governed by [AD
 
 ## Security boundary
 
+The NADI APT repository is published as a signed static site by the `simfinance/nadi-agent` GitHub Pages deployment. The infrastructure-owned source file points to `https://simfinance.github.io/nadi-agent/apt` and uses the dedicated OpenPGP `Signed-By` keyring. GitHub Pages is the selected distribution endpoint; no separate domain, DNS provider, or object-storage account is part of the current design.
+
 The Laravel application and Composer package run as the application deployment user. They must never execute the Laravel application, Composer scripts, or package-owned writable files as root.
 
 System provisioning is performed only by a separately installed, root-owned helper at:
