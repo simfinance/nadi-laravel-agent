@@ -83,7 +83,7 @@ The helper remains the same release binary whose bytes are covered by the signed
 - The signed Central manifest and selected Agent artifact are verified before the helper package is installed.
 - Artisan invokes only `/usr/bin/sudo -n -- /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin`, passing the exact signed manifest and detached signature on standard input.
 - The bootstrap executable independently verifies the signed manifest, validates the NADI APT trust configuration and package origin, and installs the exact package version derived from that manifest using fixed APT argument vectors.
-- Artisan verifies the installed package name, exact version, architecture, fixed helper path, root ownership, exact mode, non-symlink ancestry, and helper protocol compatibility.
+- Artisan verifies the installed package name, exact version, architecture, fixed helper path, root ownership, exact mode, non-symlink ancestry, and helper protocol compatibility. The bootstrap also hashes the installed helper executable and requires its bytes to match the selected artifact SHA-256 in the signed Central manifest.
 - Only then may Artisan invoke `/usr/bin/sudo -n -- /usr/libexec/nadi/nadi-provision --request-stdin` with one bounded JSON request per fixed operation.
 - If bootstrap authorization, manifest signature, repository signature, isolated repository source, package identity/version, helper trust, or protocol validation fails, Artisan stops. It must not fall back to direct `apt-get`, `dpkg`, shell commands, manual installation instructions, or an alternate helper path.
 - Composer scripts never invoke sudo or APT. Only the explicit Artisan command performs the bootstrap.
