@@ -41,15 +41,15 @@ The bootstrap executable then invokes only fixed absolute APT commands through a
 
 The exact package version is derived only from the independently verified manifest. The bootstrap executable validates the root-owned NADI APT source and dedicated archive keyring before invoking APT. The source is one HTTPS binary-repository entry and uses `Signed-By` to bind the NADI repository to that dedicated OpenPGP archive keyring. The bootstrap overrides APT source, preference, package-list, and cache paths so only this NADI source is visible to the helper bootstrap; unrelated host repositories cannot satisfy the package name. The repository publishes signed `InRelease` metadata and architecture-specific `nadi-provision-helper` packages. The APT archive key is a separate trust anchor from the raw Ed25519 Agent manifest-signing key.
 
-The helper package is constrained to the expected package name and exact version from the signed manifest. It contains exactly the fixed helper executable, with no maintainer scripts or dependencies. The package version and architecture must match the selected Agent release. If the exact package version is unavailable from the pinned NADI origin, bootstrap stops without installing a different version.
+The helper package is constrained to the expected package name and exact version from the signed manifest. It contains exactly the fixed helper executable, with no maintainer scripts or dependencies. The package version and architecture must match the selected Agent release. If the exact package version is unavailable from the isolated NADI repository, bootstrap stops without installing a different version.
 
 The bootstrap trust chain is:
 
-1. Infrastructure provisions the root-owned NADI APT source definition, dedicated OpenPGP archive keyring, package-origin pinning policy, root-owned release-verification public key, and root-owned bootstrap executable through its trusted host-management channel.
+1. Infrastructure provisions the root-owned NADI APT source definition and dedicated OpenPGP archive keyring. Infrastructure also installs the root-owned bootstrap executable through its trusted host-management channel; the executable embeds the pinned raw Ed25519 release-verification public key and fingerprint.
 2. Infrastructure provisions sudoers authorization for the exact deployment account and the two fixed NADI executables below.
 3. Artisan downloads and verifies the signed Central Agent release manifest and stages the matching Agent artifact as it does today.
 4. Artisan passes the exact manifest bytes and detached signature to the fixed bootstrap executable through standard input. The executable independently verifies the signature and extracts the exact release version/architecture.
-5. The bootstrap executable validates the APT trust configuration and package origin, runs the fixed APT update, then installs only `nadi-provision-helper=<verified-version>`.
+5. The bootstrap executable validates the dedicated APT source and keyring, prepares isolated package-list/cache directories, runs the fixed APT update against only the NADI source, then installs only `nadi-provision-helper=<verified-version>`.
 6. APT verifies repository metadata and package checksums using the dedicated archive key. CI verifies that the package contains only the exact helper executable and has no maintainer scripts or dependencies.
 7. Artisan verifies the installed Debian package identity/version/architecture and the helper's root-owned path, mode, and protocol compatibility before submitting any provisioning request.
 8. The existing three-operation helper protocol remains unchanged: `install_agent`, `enroll_agent`, and `start_agent`.
@@ -85,7 +85,7 @@ The helper remains the same release binary whose bytes are covered by the signed
 - The bootstrap executable independently verifies the signed manifest, validates the NADI APT trust configuration and package origin, and installs the exact package version derived from that manifest using fixed APT argument vectors.
 - Artisan verifies the installed package name, exact version, architecture, fixed helper path, root ownership, exact mode, non-symlink ancestry, and helper protocol compatibility.
 - Only then may Artisan invoke `/usr/bin/sudo -n -- /usr/libexec/nadi/nadi-provision --request-stdin` with one bounded JSON request per fixed operation.
-- If bootstrap authorization, manifest signature, repository signature, package origin, package identity/version, helper trust, or protocol validation fails, Artisan stops. It must not fall back to direct `apt-get`, `dpkg`, shell commands, manual installation instructions, or an alternate helper path.
+- If bootstrap authorization, manifest signature, repository signature, isolated repository source, package identity/version, helper trust, or protocol validation fails, Artisan stops. It must not fall back to direct `apt-get`, `dpkg`, shell commands, manual installation instructions, or an alternate helper path.
 - Composer scripts never invoke sudo or APT. Only the explicit Artisan command performs the bootstrap.
 - Enrollment remains a separate one-use operation. No token is requested or sent until `install_agent` confirms successful installation.
 - Monitoring remains blocked until Central approval, a valid signed Activation Grant, and accepted grant acknowledgement are present.
