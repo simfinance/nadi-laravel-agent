@@ -79,7 +79,7 @@ The helper remains the same release binary whose bytes are covered by the signed
 
 ## Installer behavior and fail-closed sequence
 
-- Preflight rejects UID 0 and validates the deployment account, sudo, APT binary, root-owned NADI APT source/keyring configuration, root-owned bootstrap executable, supported OS/architecture, disk space, and network access.
+- Preflight rejects UID 0 and validates the deployment account, supported Ubuntu/Debian OS, sudo, APT/dpkg binaries, the non-root `_apt` sandbox account, root-owned NADI APT source/keyring configuration, root-owned bootstrap executable, supported architecture, disk space, and network access.
 - The signed Central manifest and selected Agent artifact are verified before the helper package is installed.
 - Artisan invokes only `/usr/bin/sudo -n -- /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin`, passing the exact signed manifest and detached signature on standard input.
 - The bootstrap executable independently verifies the signed manifest, validates the NADI APT trust configuration and package origin, and installs the exact package version derived from that manifest using fixed APT argument vectors.
