@@ -69,6 +69,8 @@ class SchedulerHeartbeat
             $state['exit_code'] = $exitCode;
 
             $this->storeState($handle, $state);
+        } catch (Throwable) {
+            // Scheduler monitoring must never interrupt scheduler execution.
         } finally {
             flock($handle, LOCK_UN);
             fclose($handle);
