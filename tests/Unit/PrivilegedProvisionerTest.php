@@ -46,7 +46,7 @@ class PrivilegedProvisionerTest extends TestCase
             1000
         );
 
-        $method = new \\ReflectionMethod($provisioner, 'sudoAuthorizationCommand');
+        $method = new \ReflectionMethod($provisioner, 'sudoAuthorizationCommand');
 
         self::assertSame(
             [
@@ -65,7 +65,7 @@ class PrivilegedProvisionerTest extends TestCase
             1000
         );
 
-        $method = new \\ReflectionMethod($provisioner, 'sudoAuthorizationCommand');
+        $method = new \ReflectionMethod($provisioner, 'sudoAuthorizationCommand');
 
         self::assertSame(
             [
