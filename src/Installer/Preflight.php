@@ -26,9 +26,9 @@ class Preflight
             'apt_package_manager' => is_executable('/usr/bin/apt-get')
                 && is_executable('/usr/bin/dpkg')
                 && is_executable('/usr/bin/dpkg-query'),
-            'apt_sandbox_user' => $this->hasAptSandboxUser(),
-            'nadi_apt_source' => $this->hasTrustedNadiAptSource(),
-            'nadi_apt_keyring' => $this->isTrustedRootFile('/usr/share/keyrings/nadi-archive-keyring.gpg'),
+            'apt_sandbox_user' => function_exists('posix_getpwnam')
+                && is_array(posix_getpwnam('_apt'))
+                && (int) (posix_getpwnam('_apt')['uid'] ?? 0) > 0,
             'sodium' => extension_loaded('sodium'),
             'posix' => extension_loaded('posix'),
             'installer_non_root' => function_exists('posix_geteuid') && posix_geteuid() !== 0,
