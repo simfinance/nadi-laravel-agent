@@ -4,6 +4,7 @@ namespace Nadi\LaravelAgent\Console;
 
 use Illuminate\Console\Command;
 use Nadi\LaravelAgent\Installer\EnrollmentManifestBuilder;
+use Nadi\LaravelAgent\Installer\HostBootstrapBundleDownloader;
 use Nadi\LaravelAgent\Installer\Preflight;
 use Nadi\LaravelAgent\Installer\PrivilegedProvisioner;
 use Nadi\LaravelAgent\Installer\ReleaseArtifactDownloader;
