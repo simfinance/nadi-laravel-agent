@@ -80,7 +80,53 @@ class ReleaseManifestVerifierTest extends TestCase
         );
     }
 
-    private function signedManifest(): array
+
+    public function test_it_accepts_central_signed_host_bootstrap_assets(): void
+    {
+        [$manifestJson, $signature, $publicKeyPem, $fingerprint] = $this->signedManifest(true);
+
+        $manifest = (new ReleaseManifestVerifier())->verify(
+            $manifestJson,
+            $signature,
+            $publicKeyPem,
+            self::KEY_ID,
+            $fingerprint
+        );
+
+        self::assertArrayHasKey('host_bootstrap', $manifest);
+        self::assertCount(2, $manifest['host_bootstrap']['artifacts']);
+        self::assertSame('nadi-archive-keyring.gpg', $manifest['host_bootstrap']['keyring']['filename']);
+    }
+
+    public function test_it_rejects_host_bootstrap_assets_with_a_non_github_url(): void
+    {
+        [$manifestJson, $signature, $publicKeyPem, $fingerprint] = $this->signedManifest(true);
+        $manifest = json_decode($manifestJson, true, 512, JSON_THROW_ON_ERROR);
+        $manifest['host_bootstrap']['source']['url'] = 'https://evil.example/nadi.list';
+        $manifestJson = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $keyPair = sodium_crypto_sign_keypair();
+        $publicKey = sodium_crypto_sign_publickey($keyPair);
+        $secretKey = sodium_crypto_sign_secretkey($keyPair);
+        $der = self::ED25519_SPKI_PREFIX . $publicKey;
+        $publicKeyPem = "-----BEGIN PUBLIC KEY-----\n"
+            . chunk_split(base64_encode($der), 64, "\n")
+            . "-----END PUBLIC KEY-----\n";
+        $signature = base64_encode(sodium_crypto_sign_detached($manifestJson, $secretKey));
+        $fingerprint = hash('sha256', $der);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Host bootstrap asset URL must be a credential-free HTTPS GitHub URL.');
+
+        (new ReleaseManifestVerifier())->verify(
+            $manifestJson,
+            $signature,
+            $publicKeyPem,
+            self::KEY_ID,
+            $fingerprint
+        );
+    }
+
+    private function signedManifest(bool $includeHostBootstrap = false): array
     {
         $keyPair = sodium_crypto_sign_keypair();
         $publicKey = sodium_crypto_sign_publickey($keyPair);
@@ -107,6 +153,37 @@ class ReleaseManifestVerifierTest extends TestCase
                 ],
             ],
         ];
+
+        if ($includeHostBootstrap) {
+            $manifest['host_bootstrap'] = [
+                'artifacts' => [
+                    [
+                        'os' => 'linux',
+                        'architecture' => 'amd64',
+                        'filename' => 'nadi-apt-bootstrap-linux-amd64',
+                        'url' => 'https://github.com/simfinance/nadi-agent/releases/download/v0.7.5-dev/nadi-apt-bootstrap-linux-amd64',
+                        'sha256' => str_repeat('b', 64),
+                    ],
+                    [
+                        'os' => 'linux',
+                        'architecture' => 'arm64',
+                        'filename' => 'nadi-apt-bootstrap-linux-arm64',
+                        'url' => 'https://github.com/simfinance/nadi-agent/releases/download/v0.7.5-dev/nadi-apt-bootstrap-linux-arm64',
+                        'sha256' => str_repeat('c', 64),
+                    ],
+                ],
+                'keyring' => [
+                    'filename' => 'nadi-archive-keyring.gpg',
+                    'url' => 'https://github.com/simfinance/nadi-agent/releases/download/v0.7.5-dev/nadi-archive-keyring.gpg',
+                    'sha256' => str_repeat('d', 64),
+                ],
+                'source' => [
+                    'filename' => 'nadi.list',
+                    'url' => 'https://github.com/simfinance/nadi-agent/releases/download/v0.7.5-dev/nadi.list',
+                    'sha256' => str_repeat('e', 64),
+                ],
+            ];
+        }
 
         $manifestJson = json_encode(
             $manifest,
