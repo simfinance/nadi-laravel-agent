@@ -38,6 +38,45 @@ class PrivilegedProvisionerTest extends TestCase
         $method->invoke($provisioner);
     }
 
+    public function test_interactive_sudo_authorization_does_not_require_nadi_specific_nopasswd_rules(): void
+    {
+        $provisioner = new PrivilegedProvisioner(
+            '/usr/bin/env',
+            '/usr/bin/sudo',
+            1000
+        );
+
+        $method = new \\ReflectionMethod($provisioner, 'sudoAuthorizationCommand');
+
+        self::assertSame(
+            [
+                '/usr/bin/sudo',
+                '-v',
+            ],
+            $method->invoke($provisioner, true)
+        );
+    }
+
+    public function test_non_interactive_sudo_authorization_never_prompts(): void
+    {
+        $provisioner = new PrivilegedProvisioner(
+            '/usr/bin/env',
+            '/usr/bin/sudo',
+            1000
+        );
+
+        $method = new \\ReflectionMethod($provisioner, 'sudoAuthorizationCommand');
+
+        self::assertSame(
+            [
+                '/usr/bin/sudo',
+                '-n',
+                '-v',
+            ],
+            $method->invoke($provisioner, false)
+        );
+    }
+
     public function test_non_root_invocation_uses_non_interactive_sudo(): void
     {
         $provisioner = new PrivilegedProvisioner(
