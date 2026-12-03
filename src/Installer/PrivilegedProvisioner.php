@@ -576,14 +576,9 @@ class PrivilegedProvisioner
             $this->sudoPath,
             '-n',
             '--',
-            '/usr/bin/install',
-            '-d',
-            '-o',
-            'root',
-            '-g',
-            'root',
-            '-m',
-            '0755',
+            '/usr/bin/mkdir',
+            '-p',
+            '--',
             $destinationDirectory,
         ]);
         $process->setTimeout(30);
@@ -591,6 +586,36 @@ class PrivilegedProvisioner
 
         if (! $process->isSuccessful()) {
             throw new RuntimeException('Unable to create the root-owned NADI bootstrap directory.');
+        }
+
+        $modeProcess = new Process([
+            $this->sudoPath,
+            '-n',
+            '--',
+            '/usr/bin/chown',
+            'root:root',
+            $destinationDirectory,
+        ]);
+        $modeProcess->setTimeout(30);
+        $modeProcess->run();
+
+        if (! $modeProcess->isSuccessful()) {
+            throw new RuntimeException('Unable to set the NADI bootstrap directory owner.');
+        }
+
+        $modeProcess = new Process([
+            $this->sudoPath,
+            '-n',
+            '--',
+            '/usr/bin/chmod',
+            '0755',
+            $destinationDirectory,
+        ]);
+        $modeProcess->setTimeout(30);
+        $modeProcess->run();
+
+        if (! $modeProcess->isSuccessful()) {
+            throw new RuntimeException('Unable to set the NADI bootstrap directory mode.');
         }
 
         $process = new Process([
