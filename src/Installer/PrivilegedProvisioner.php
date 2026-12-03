@@ -597,8 +597,6 @@ class PrivilegedProvisioner
         string $destinationPath,
         string $expectedSha256
     ): void {
-        $this->authorizePrivilegedAccess();
-
         $parentMetadata = new Process([
             $this->sudoPath,
             '-n',
