@@ -57,6 +57,7 @@ class QueueWorkerInspectorTest extends TestCase
         self::assertSame('queue_driver_unsupported', $payload['error']['code']);
         self::assertSame('queue_monitoring', $payload['error']['capability']);
     }
+
     public function test_it_reports_available_when_a_fixture_worker_has_a_fresh_heartbeat(): void
     {
         config([
@@ -230,5 +231,4 @@ class QueueWorkerInspectorTest extends TestCase
         proc_close($process);
         @unlink($fixturePath);
     }
-
 }
