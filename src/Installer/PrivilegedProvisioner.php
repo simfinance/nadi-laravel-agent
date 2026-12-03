@@ -599,6 +599,26 @@ class PrivilegedProvisioner
     ): void {
         $this->authorizePrivilegedAccess();
 
+        $parentMetadata = new Process([
+            $this->sudoPath,
+            '-n',
+            '--',
+            '/usr/bin/stat',
+            '-c',
+            '%F:%u:%g:%a',
+            '--',
+            dirname($destinationDirectory),
+        ]);
+        $parentMetadata->setTimeout(30);
+        $parentMetadata->run();
+
+        if (
+            ! $parentMetadata->isSuccessful()
+            || ! preg_match('/^directory:0:0:(?:755|750|700)$/D', trim($parentMetadata->getOutput()))
+        ) {
+            throw new RuntimeException('The parent of the NADI bootstrap directory must be a trusted root-owned directory.');
+        }
+
         $directoryMetadata = new Process([
             $this->sudoPath,
             '-n',
