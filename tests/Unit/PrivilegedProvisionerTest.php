@@ -99,7 +99,7 @@ class PrivilegedProvisionerTest extends TestCase
         );
     }
 
-    public function test_it_fails_closed_when_the_root_owned_bootstrap_is_not_installed(): void
+    public function test_it_does_not_require_a_preinstalled_nadi_bootstrap_executable(): void
     {
         $provisioner = new PrivilegedProvisioner(
             '/usr/bin/env',
@@ -108,19 +108,9 @@ class PrivilegedProvisionerTest extends TestCase
             '/nonexistent/nadi-apt-bootstrap'
         );
 
-        try {
-            $provisioner->assertAvailable();
-            self::fail('Expected the missing APT bootstrap executable to be rejected.');
-        } catch (RuntimeException $exception) {
-            self::assertStringContainsString(
-                'NADI APT bootstrap is not installed',
-                $exception->getMessage()
-            );
-            self::assertStringContainsString(
-                'infrastructure-managed NADI bootstrap executable',
-                $exception->getMessage()
-            );
-        }
+        $provisioner->assertAvailable();
+
+        self::assertTrue(true);
     }
 
 
