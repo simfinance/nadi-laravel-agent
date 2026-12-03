@@ -3,6 +3,7 @@
 namespace Nadi\LaravelAgent;
 
 use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
 use Nadi\LaravelAgent\Installer\BridgeApplicationConfiguration;
@@ -27,6 +28,10 @@ class NadiAgentServiceProvider extends ServiceProvider
 
         $this->app['events']->listen(Looping::class, function (): void {
             $this->app->make(QueueWorkerHeartbeat::class)->record();
+        });
+
+        $this->app['events']->listen(WorkerStopping::class, function (): void {
+            $this->app->make(QueueWorkerHeartbeat::class)->clear();
         });
 
         if ($this->app->runningInConsole()) {
