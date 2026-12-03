@@ -215,4 +215,12 @@ class PreflightTest extends TestCase
             (new Preflight())->detectPhpFpmRuntimeIdentity($this->configurationRoot)
         );
     }
+    public function test_preflight_no_longer_requires_nadi_apt_source_or_keyring_methods(): void
+    {
+        $preflight = new Preflight();
+
+        self::assertFalse(method_exists($preflight, 'hasTrustedNadiAptSource'));
+        self::assertFalse(method_exists($preflight, 'hasAptSandboxUser'));
+    }
+
 }
