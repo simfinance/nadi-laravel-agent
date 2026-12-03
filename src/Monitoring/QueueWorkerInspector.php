@@ -14,7 +14,7 @@ class QueueWorkerInspector
 
     public function __construct(?string $procRoot = null)
     {
-        $this->procRoot = $procRoot ?? $this->procRoot;
+        $this->procRoot = $procRoot ?? self::PROC_ROOT;
     }
 
     private const MAXIMUM_PROCESSES = 4096;
