@@ -33,6 +33,7 @@ class QueueWorkerInspector
             ! is_string($applicationPath)
             || ! is_dir(self::PROC_ROOT)
             || ! is_readable(self::PROC_ROOT)
+            || @file_get_contents(self::PROC_ROOT . '/self/cmdline') === false
         ) {
             throw new RuntimeException('Queue process inspection is unavailable.');
         }
@@ -82,6 +83,8 @@ class QueueWorkerInspector
             }
 
             $ageSeconds = $now - $heartbeat['timestamp'];
+
+
             $staleAfter = max(
                 self::DEFAULT_HEARTBEAT_STALE_SECONDS,
                 ($worker['sleep_seconds'] * 2) + 30
@@ -125,6 +128,7 @@ class QueueWorkerInspector
             'process_inspection' => [
                 'status' => 'available',
                 'source' => 'linux_procfs',
+                'visibility' => 'runtime_user_visible_processes',
             ],
             'workers' => [
                 'running' => $running,
