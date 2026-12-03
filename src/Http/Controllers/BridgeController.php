@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\App;
 use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
+use Nadi\LaravelAgent\Monitoring\QueueWorkerInspector;
 use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
 
 class BridgeController extends Controller
@@ -56,9 +57,19 @@ class BridgeController extends Controller
         ], $statusCode);
     }
 
-    public function queue(): JsonResponse
+    public function queue(QueueWorkerInspector $queueWorkerInspector): JsonResponse
     {
-        return $this->notImplemented('queue_monitoring');
+        try {
+            return $this->success($queueWorkerInspector->collect());
+        } catch (\\Throwable) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'queue_process_inspection_unavailable',
+                    'message' => 'Queue worker process inspection is unavailable.',
+                ],
+            ], 503);
+        }
     }
 
     public function scheduler(): JsonResponse
