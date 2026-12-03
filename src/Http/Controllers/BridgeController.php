@@ -60,7 +60,20 @@ class BridgeController extends Controller
     public function queue(QueueWorkerInspector $queueWorkerInspector): JsonResponse
     {
         try {
-            return $this->success($queueWorkerInspector->collect());
+            $data = $queueWorkerInspector->collect();
+
+            if ($data['status'] === 'unsupported') {
+                return response()->json([
+                    'success' => false,
+                    'error' => [
+                        'code' => 'queue_driver_unsupported',
+                        'message' => 'Queue worker monitoring is not supported for the configured queue driver.',
+                        'capability' => 'queue_monitoring',
+                    ],
+                ], 501);
+            }
+
+            return $this->success($data);
         } catch (\Throwable) {
             return response()->json([
                 'success' => false,
