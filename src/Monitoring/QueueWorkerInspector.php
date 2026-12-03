@@ -84,6 +84,10 @@ class QueueWorkerInspector
 
             $ageSeconds = $now - $heartbeat['timestamp'];
 
+            if ($latestTimestamp === null || $heartbeat['timestamp'] > $latestTimestamp) {
+                $latestTimestamp = $heartbeat['timestamp'];
+                $latestAge = max(0, $ageSeconds);
+            }
 
             $staleAfter = max(
                 self::DEFAULT_HEARTBEAT_STALE_SECONDS,
@@ -98,10 +102,6 @@ class QueueWorkerInspector
 
             $fresh++;
 
-            if ($latestTimestamp === null || $heartbeat['timestamp'] > $latestTimestamp) {
-                $latestTimestamp = $heartbeat['timestamp'];
-                $latestAge = max(0, $ageSeconds);
-            }
         }
 
         $running = count($workers);
