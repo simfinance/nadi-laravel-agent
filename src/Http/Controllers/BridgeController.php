@@ -7,6 +7,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\App;
 use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerInspector;
+use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
 use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
 
 class BridgeController extends Controller
@@ -85,9 +86,9 @@ class BridgeController extends Controller
         }
     }
 
-    public function scheduler(): JsonResponse
+    public function scheduler(SchedulerHeartbeat $schedulerHeartbeat): JsonResponse
     {
-        return $this->notImplemented('scheduler_monitoring');
+        return $this->success($schedulerHeartbeat->collect());
     }
 
     public function applicationLogs(ApplicationLogReader $logReader): JsonResponse
