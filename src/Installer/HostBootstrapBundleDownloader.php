@@ -21,6 +21,7 @@ class HostBootstrapBundleDownloader
         if (
             ! is_array($bootstrap)
             || ! is_array($bootstrap['artifacts'] ?? null)
+            || ! array_is_list($bootstrap['artifacts'])
             || ! is_array($bootstrap['keyring'] ?? null)
             || ! is_array($bootstrap['source'] ?? null)
         ) {
