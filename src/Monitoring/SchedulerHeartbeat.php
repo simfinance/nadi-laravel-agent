@@ -48,9 +48,14 @@ class SchedulerHeartbeat
         }
 
         $processId = getmypid();
+
+        if (! is_int($processId) || $processId < 1) {
+            return;
+        }
+
         $handle = $this->openStateFile(LOCK_EX, false);
 
-        if (! is_int($processId) || $handle === null) {
+        if ($handle === null) {
             return;
         }
 
@@ -80,6 +85,22 @@ class SchedulerHeartbeat
     public function clear(): void
     {
         $path = $this->path();
+        $directory = dirname($path);
+        $storageRoot = realpath(storage_path());
+        $heartbeatRoot = realpath($directory);
+
+        if (
+            ! is_string($storageRoot)
+            || ! is_string($heartbeatRoot)
+            || is_link($directory)
+            || ! str_starts_with(
+                $heartbeatRoot . DIRECTORY_SEPARATOR,
+                rtrim($storageRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
+            )
+        ) {
+            return;
+        }
+
         clearstatcache(true, $path);
         $metadata = @lstat($path);
 
