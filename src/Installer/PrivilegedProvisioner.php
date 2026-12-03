@@ -599,50 +599,61 @@ class PrivilegedProvisioner
     ): void {
         $this->authorizePrivilegedAccess();
 
-        $process = new Process([
+        $directoryMetadata = new Process([
             $this->sudoPath,
             '-n',
             '--',
-            '/usr/bin/mkdir',
-            '-p',
+            '/usr/bin/stat',
+            '-c',
+            '%F:%u:%g:%a',
             '--',
             $destinationDirectory,
         ]);
-        $process->setTimeout(30);
-        $process->run();
+        $directoryMetadata->setTimeout(30);
+        $directoryMetadata->run();
 
-        if (! $process->isSuccessful()) {
-            throw new RuntimeException('Unable to create the root-owned NADI bootstrap directory.');
+        if (! $directoryMetadata->isSuccessful()) {
+            $createDirectory = new Process([
+                $this->sudoPath,
+                '-n',
+                '--',
+                '/usr/bin/mkdir',
+                '-m',
+                '0755',
+                '--',
+                $destinationDirectory,
+            ]);
+            $createDirectory->setTimeout(30);
+            $createDirectory->run();
+
+            if (! $createDirectory->isSuccessful()) {
+                throw new RuntimeException('Unable to create the root-owned NADI bootstrap directory.');
+            }
+
+            $directoryMetadata = new Process([
+                $this->sudoPath,
+                '-n',
+                '--',
+                '/usr/bin/stat',
+                '-c',
+                '%F:%u:%g:%a',
+                '--',
+                $destinationDirectory,
+            ]);
+            $directoryMetadata->setTimeout(30);
+            $directoryMetadata->run();
         }
 
-        $modeProcess = new Process([
-            $this->sudoPath,
-            '-n',
-            '--',
-            '/usr/bin/chown',
-            'root:root',
-            $destinationDirectory,
-        ]);
-        $modeProcess->setTimeout(30);
-        $modeProcess->run();
-
-        if (! $modeProcess->isSuccessful()) {
-            throw new RuntimeException('Unable to set the NADI bootstrap directory owner.');
+        if (! $directoryMetadata->isSuccessful()) {
+            throw new RuntimeException('Unable to inspect the NADI bootstrap directory metadata.');
         }
 
-        $modeProcess = new Process([
-            $this->sudoPath,
-            '-n',
-            '--',
-            '/usr/bin/chmod',
-            '0755',
-            $destinationDirectory,
-        ]);
-        $modeProcess->setTimeout(30);
-        $modeProcess->run();
+        $directoryIdentity = trim($directoryMetadata->getOutput());
 
-        if (! $modeProcess->isSuccessful()) {
-            throw new RuntimeException('Unable to set the NADI bootstrap directory mode.');
+        if (! preg_match('/^directory:0:0:(?:755|750|700)$/D', $directoryIdentity)) {
+            throw new RuntimeException(
+                'Existing /usr/libexec/nadi must be a real root-owned directory with a non-writable-by-group-or-other mode.'
+            );
         }
 
         $sourceDirectory = dirname($sourcePath);
