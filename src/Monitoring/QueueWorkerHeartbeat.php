@@ -17,13 +17,29 @@ class QueueWorkerHeartbeat
 
     public function record(): void
     {
-        if (! $this->activationStateReader->allows('queue')) {
-            return;
-        }
-
         $processId = getmypid();
 
         if (! is_int($processId) || $processId < 1) {
+            return;
+        }
+
+        if (! $this->activationStateReader->allows('queue')) {
+            $heartbeatPath = storage_path(
+                'framework/cache/nadi/queue-heartbeats/' . $processId . '.json'
+            );
+
+            clearstatcache(true, $heartbeatPath);
+            $metadata = @lstat($heartbeatPath);
+
+            if (
+                is_array($metadata)
+                && (($metadata['mode'] & 0170000) === 0100000)
+            ) {
+                @unlink($heartbeatPath);
+            }
+
+            unset(self::$lastWrittenAt[$processId]);
+
             return;
         }
 
