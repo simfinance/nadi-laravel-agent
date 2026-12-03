@@ -27,6 +27,22 @@ class QueueWorkerHeartbeat
             'framework/cache/nadi/queue-heartbeats/' . $processId . '.json'
         );
 
+        $directory = dirname($heartbeatPath);
+        $storageRoot = realpath(storage_path());
+        $heartbeatRoot = realpath($directory);
+
+        if (
+            ! is_string($storageRoot)
+            || ! is_string($heartbeatRoot)
+            || is_link($directory)
+            || ! str_starts_with(
+                $heartbeatRoot . DIRECTORY_SEPARATOR,
+                rtrim($storageRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
+            )
+        ) {
+            return;
+        }
+
         clearstatcache(true, $heartbeatPath);
         $metadata = @lstat($heartbeatPath);
 
