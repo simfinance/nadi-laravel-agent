@@ -46,7 +46,7 @@ The helper package is constrained to the expected package name and exact version
 The bootstrap trust chain is:
 
 1. Infrastructure provisions the root-owned NADI APT source definition and dedicated OpenPGP archive keyring. Infrastructure also installs the root-owned bootstrap executable through its trusted host-management channel; the executable embeds the pinned raw Ed25519 release-verification public key and fingerprint.
-2. Infrastructure provisions sudoers authorization for the exact deployment account and the two fixed NADI executables below.
+2. The deployment account obtains host-approved sudo authorization. Artisan requests interactive authentication with `sudo -v`; a restricted host may instead provision exact-command sudoers entries for the two fixed NADI executables below.
 3. Artisan downloads and verifies the signed Central Agent release manifest and stages the matching Agent artifact as it does today.
 4. Artisan passes the exact manifest bytes and detached signature to the fixed bootstrap executable through standard input. The executable independently verifies the signature and extracts the exact release version/architecture.
 5. The bootstrap executable validates the dedicated APT source and keyring, prepares isolated package-list/cache directories, runs the fixed APT update against only the NADI source, then installs only `nadi-provision-helper=<verified-version>`.
@@ -58,16 +58,18 @@ The APT repository must publish the helper package for each supported Agent rele
 
 ## Fixed sudo authorization
 
-The deployment user receives only these two NOPASSWD entries:
+Artisan first runs `sudo -v` to request host authorization. On an interactive terminal, sudo prompts directly through the terminal; the Bridge never reads or stores the password. After authorization, the Bridge invokes only the two fixed NADI executables with `sudo -n`, relying on the sudo timestamp. A deployment account that already has ordinary host-approved sudo access does not need NADI-specific sudoers entries.
+
+A host may instead grant a restricted deployment account only these two exact NOPASSWD commands:
 
 ```sudoers
 <installer-user> ALL=(root) NOPASSWD: /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin
 <installer-user> ALL=(root) NOPASSWD: /usr/libexec/nadi/nadi-provision --request-stdin
 ```
 
-Replace `<installer-user>` with the exact non-root Unix account that runs Artisan. The sudoers file must be root-owned, mode `0440`, and pass `visudo -cf`.
+Replace `<installer-user>` with the exact non-root Unix account that runs Artisan. The sudoers file must be root-owned, mode `0440`, and pass `visudo -cf`. These entries are an alternative for restricted accounts, not a prerequisite for accounts that already have ordinary sudo rights.
 
-No direct sudo authorization is granted for `apt-get`, `apt`, `aptitude`, `dpkg`, a shell, a general root command, or any other executable. No wildcard or caller-selected command argument is permitted. The bootstrap executable accepts only the fixed `--request-stdin` invocation and a bounded, strict request schema.
+No direct sudo authorization is requested by the Bridge for `apt-get`, `apt`, `aptitude`, `dpkg`, a shell, or a caller-selected executable. No wildcard or caller-selected command argument is permitted. The bootstrap executable accepts only the fixed `--request-stdin` invocation and a bounded, strict request schema.
 
 The APT source file, OpenPGP archive keyring, bootstrap executable, and sudoers policy must be root-owned and not writable by the deployment user. The bootstrap uses a dedicated source-list file and isolated package-list/cache directories, so no unrelated configured repository can satisfy the package name. The APT archive signing key must be held under separate protected custody; it must not be derived from or substituted with the existing raw Ed25519 manifest-signing key.
 
@@ -105,7 +107,7 @@ The only remaining host-level prerequisites are:
 - NADI APT repository source configured with a dedicated `Signed-By` keyring.
 - The matching NADI archive public key installed through a trusted infrastructure channel.
 - Root-owned `/usr/libexec/nadi/nadi-apt-bootstrap` executable installed through a trusted infrastructure channel; it embeds the pinned raw Ed25519 release-verification public key and fingerprint.
-- Exact sudoers entries above for the deployment account.
+- Host-approved sudo access for the deployment account, either ordinary administrator authorization or the restricted exact-command sudoers policy above.
 - Supported Ubuntu/Debian release and architecture, with APT and systemd available.
 - Network access to the configured NADI APT repository and NADI Central.
 
