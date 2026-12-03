@@ -18,16 +18,20 @@ The helper is distributed as a signed, architecture-specific Debian package cont
 
 The only supported Artisan caller is the application deployment user. Do not run Composer or `php artisan nadi:install` as root: Laravel bootstrap, service providers, and package code execute before the command handler can perform its preflight.
 
-The deployment user invokes only the fixed APT bootstrap executable and the fixed provisioning helper through `/usr/bin/sudo -n`. No direct APT, dpkg, shell, or other root command is authorized. The APT source, keyring, bootstrap executable, and sudoers policy remain infrastructure-owned trust anchors.
+Before the first privileged operation, Artisan runs `sudo -v`. When attached to an interactive terminal, sudo prompts directly on that terminal; the Bridge does not read, capture, store, forward, or log the sudo password. The command then invokes only the fixed APT bootstrap executable and fixed provisioning helper through `/usr/bin/sudo -n`, using the authenticated sudo timestamp. No direct APT, dpkg, shell, or other root command is invoked by the Bridge.
 
-For the non-root case, the server administrator must create a sudoers entry for the exact Unix account that runs `php artisan nadi:install`. Example template (replace `<installer-user>` with the verified account; do not copy the placeholder literally):
+A deployment account that already has ordinary host-approved sudo authorization does not need NADI-specific sudoers entries or a manually entered NADI sudo password configuration. For non-interactive execution, the caller must already have a valid sudo timestamp or exact non-interactive command authorization; the installer never blocks waiting for a password when no terminal is attached.
+
+A host administrator may instead choose a restricted sudoers policy for a deployment account that does not have general sudo access. In that case, authorize only these exact commands (replace `<installer-user>` with the verified account; do not copy the placeholder literally):
 
 ```sudoers
 <installer-user> ALL=(root) NOPASSWD: /usr/libexec/nadi/nadi-apt-bootstrap --request-stdin
 <installer-user> ALL=(root) NOPASSWD: /usr/libexec/nadi/nadi-provision --request-stdin
 ```
 
-The sudoers file must be root-owned, mode `0440`, and validated with `visudo -cf`. Do not grant direct APT/dpkg execution, a wildcard, shell, general root command, or arbitrary helper argument. The package never requests, stores, or forwards the sudo password. If the exact non-interactive authorization is absent, installation stops before provisioning or enrollment. The package must reject UID 0 before downloading a release or invoking the helper.
+The sudoers file must be root-owned, mode `0440`, and validated with `visudo -cf`. Do not grant direct APT/dpkg execution, a wildcard, shell, general root command, or arbitrary helper argument. These restricted entries are an alternative host policy, not a prerequisite for an account that already has normal sudo rights. The package must reject UID 0 before downloading a release or invoking the helper.
+
+This interactive authorization change does not install the infrastructure-managed root bootstrap, APT source, or archive keyring. Those trust anchors remain a separate outstanding first-install dependency and must not be treated as automatically provisioned by this change.
 
 The helper must be owned by root, must not be writable by group or other users, and must not resolve through a symbolic link. The sudoers policy must authorize only this exact helper invocation, without a shell, wildcard command, or arbitrary executable argument.
 
