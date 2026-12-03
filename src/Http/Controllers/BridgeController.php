@@ -61,7 +61,7 @@ class BridgeController extends Controller
     {
         try {
             return $this->success($queueWorkerInspector->collect());
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             return response()->json([
                 'success' => false,
                 'error' => [
