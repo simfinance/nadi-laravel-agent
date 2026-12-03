@@ -153,7 +153,7 @@ class PrivilegedProvisioner
         array $applicationManifest,
         array $applicationTargets,
         array $runtimeIdentities,
-        array $centralSourceIps = [],
+        array $centralSourceIps,
         callable $enrollmentTokenProvider
     ): array {
         $this->assertAvailable();
