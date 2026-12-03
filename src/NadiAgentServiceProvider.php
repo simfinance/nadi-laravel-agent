@@ -2,9 +2,11 @@
 
 namespace Nadi\LaravelAgent;
 
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
 use Nadi\LaravelAgent\Installer\BridgeApplicationConfiguration;
+use Nadi\LaravelAgent\Monitoring\QueueWorkerHeartbeat;
 use Throwable;
 
 class NadiAgentServiceProvider extends ServiceProvider
@@ -22,6 +24,10 @@ class NadiAgentServiceProvider extends ServiceProvider
         $this->loadManagedApplicationConfiguration();
 
         $this->loadRoutesFrom(__DIR__ . '/../routes/api.php');
+
+        $this->app['events']->listen(Looping::class, function (): void {
+            $this->app->make(QueueWorkerHeartbeat::class)->record();
+        });
 
         if ($this->app->runningInConsole()) {
             $this->commands([
