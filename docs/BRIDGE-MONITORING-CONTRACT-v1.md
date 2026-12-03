@@ -1,0 +1,196 @@
+# NADI Laravel Bridge Monitoring Contract v1 (Draft)
+
+Status: implementation draft for coordinated review  
+Target: Bridge RC, Agent RC, and Central ingestion  
+Compatibility baseline: Laravel 10 / PHP 8.2 pilot  
+Last reviewed: 2026-12-03
+
+## 1. Purpose and normative constraints
+
+This document narrows the existing NADI specifications into a Bridge-to-Agent response contract. It does not replace the Master Architecture or Agent-Side Monitoring Specification.
+
+Normative requirements:
+- Operational data is disclosed only after manual application approval, a valid Activation Grant, successful activation acknowledgement, and request authentication.
+- Every endpoint remains behind `AuthorizeNadiRequest` and the per-capability `AuthorizeNadiActivation` middleware.
+- Queue status uses process inspection and worker heartbeat.
+- Scheduler status uses Laravel scheduler heartbeat/events. No task due at the instant of inspection is not evidence that the scheduler is dead.
+- Collection is read-only and bounded. It must not restart workers, dispatch business jobs, create cron entries, alter queue drivers, or change application configuration.
+- Never expose credentials, connection strings, environment secrets, business payloads, or PII.
+- Unsupported or unavailable measurements remain explicit. Never synthesize healthy values.
+
+## 2. Existing transport contract (verified in RC)
+
+Agent requests these private HTTPS paths beneath `/_nadi/v1`:
+
+| Capability | Endpoint |
+|---|---|
+| Application metrics | `GET /metrics` |
+| Database | `GET /database` |
+| Queue | `GET /queue` |
+| Scheduler | `GET /scheduler` |
+| Health | `GET /health` |
+| Application information | `GET /info` |
+| Application logs | `GET /logs/application` |
+
+Successful Bridge response:
+
+```json
+{
+    "success": true,
+    "data": {}
+}
+```
+
+Unsupported response is HTTP 501 with the existing error envelope:
+
+```json
+{
+    "success": false,
+    "error": {
+        "code": "capability_not_implemented",
+        "message": "This monitoring capability is not available in this bridge version.",
+        "capability": "queue_monitoring"
+    }
+}
+```
+
+Agent currently accepts HTTP 2xx with `success: true` as available, maps HTTP 501 to unsupported, and limits the response body to 1 MiB. It forwards application metrics to Central stream `application_metrics`, queue data to `queue_metrics`, and scheduler data to `scheduler_metrics`. Queue and scheduler records are emitted only when the endpoint is available and its data object is non-empty. Central currently registers all three stream names under application capability scope.
+
+## 3. Application metrics data object
+
+The Agent adapter expects Bridge `data` to contain timestamp and three sections:
+
+```json
+{
+    "timestamp": "2026-12-03T00:00:00Z",
+    "health": {},
+    "info": {},
+    "metrics": {}
+}
+```
+
+The Agent forwards these fields without renaming them into `application_metrics`.
+
+The approved specifications do not fully enumerate the contents of `health`, `info`, and `metrics`. These field proposals require review before implementation:
+
+| Proposed field | Meaning | Safety constraint |
+|---|---|---|
+| `metrics.runtime.memory_usage_bytes` | Current PHP memory use | Numeric only |
+| `metrics.runtime.memory_peak_bytes` | Peak PHP memory use | Numeric only |
+| `metrics.runtime.php_version` | PHP runtime version | Version string only |
+| `metrics.runtime.laravel_version` | Laravel version | Version string only |
+| `metrics.custom` | Explicitly registered custom metrics | Bounded names, labels, and cardinality |
+| `metrics.exceptions` | Aggregated exception counters | Counts and bounded exception type identifiers only |
+
+Do not expose request URLs, request bodies, SQL text, stack traces, environment variables, arbitrary config, or user identifiers.
+
+## 4. Queue data object (proposed)
+
+The architecture requires process inspection and worker heartbeat, but does not define exact JSON field names or heartbeat freshness thresholds. This shape is a proposal, not a finalized wire contract:
+
+```json
+{
+    "observed_at": "2026-12-03T00:00:00Z",
+    "status": "available",
+    "driver": "redis",
+    "workers": {
+        "configured": 2,
+        "running": 2,
+        "heartbeat": {
+            "status": "fresh",
+            "latest_at": "2026-12-03T00:00:00Z",
+            "age_seconds": 12
+        }
+    }
+}
+```
+
+Required semantics:
+- Driver identification must not include credentials or connection strings.
+- Process inspection must be bounded, read-only, and restricted to known worker process signatures; never execute arbitrary configured commands.
+- A configured worker count is not proof that workers are running.
+- A worker is observed only when process inspection and/or valid heartbeat provides evidence.
+- Heartbeat freshness, process matching rules, and support for Supervisor/systemd/container-managed workers require explicit compatibility decisions.
+- Backends that cannot be inspected safely return explicit unsupported/unknown state, not fabricated counts.
+- Queue depth is excluded from this baseline proposal; it requires driver-specific bounded read-only implementation and a separate compatibility decision.
+
+## 5. Scheduler data object (proposed)
+
+The architecture requires Laravel scheduler heartbeat/events and explicitly prohibits treating a moment with no due task as scheduler failure. Exact fields and freshness thresholds are not specified. This shape is a proposal, not a finalized wire contract:
+
+```json
+{
+    "observed_at": "2026-12-03T00:00:00Z",
+    "status": "available",
+    "heartbeat": {
+        "status": "fresh",
+        "latest_at": "2026-12-03T00:00:00Z",
+        "age_seconds": 42
+    },
+    "events": {
+        "completed": 18,
+        "failed": 1,
+        "last_completed_at": "2026-12-03T00:00:00Z",
+        "last_failed_at": null
+    },
+    "schedule": {
+        "registered_tasks": 4,
+        "due_at_observation": 0
+    }
+}
+```
+
+Required semantics:
+- Use Laravel scheduler lifecycle/events or an equivalent explicit heartbeat mechanism.
+- Do not create or edit system cron entries as a side effect of monitoring.
+- `due_at_observation = 0` is informational and must not set scheduler status to unavailable.
+- No recent task event alone cannot prove scheduler failure when no task was due during the observation period.
+- Freshness thresholds and behavior for Laravel versions/platforms without required event hooks must be documented and compatibility-tested.
+- Do not expose command strings, arguments, task payloads, or secrets.
+
+## 6. Status vocabulary (proposed)
+
+The current Agent transport distinguishes available, unsupported, unavailable, and degraded (database-specific handling). The following data-level vocabulary is proposed for queue and scheduler and requires agreement:
+
+| Status | Meaning |
+|---|---|
+| `available` | Required evidence is present and fresh |
+| `degraded` | Partial evidence exists or one monitored component is unhealthy |
+| `unavailable` | Source could not be queried or required evidence is stale |
+| `unsupported` | Runtime/driver cannot be safely inspected |
+| `unknown` | Collector cannot establish a reliable state |
+
+Do not use `healthy` or `running` unless evidence supports that exact claim.
+
+## 7. Limits and privacy
+
+- Respect the Agent's 1 MiB maximum response body.
+- Keep collection bounded and low-overhead.
+- Bound custom metric names, labels, and cardinality.
+- Aggregate exception information; do not send stack traces or request/business payloads.
+- Redact secrets and PII before serialization.
+- Never return environment values or raw application configuration.
+- Preserve existing authentication and activation middleware; do not add a bypass route.
+
+## 8. Compatibility and tests required
+
+Before marking a capability supported:
+- Test Laravel 10 / PHP 8.2 pilot baseline.
+- Test every additionally claimed Laravel/PHP combination independently.
+- Test missing workers, fresh/stale worker heartbeat, unsupported queue driver, and process inspection permission denial.
+- Test scheduler with due tasks, no task due at observation, successful event, failed event, stale heartbeat, and missing event support.
+- Test empty custom metrics and redaction/cardinality limits.
+- Prove all endpoints deny unauthenticated requests and requests without valid activation.
+- Verify Agent maps available payloads into existing Central streams and does not emit queue/scheduler records for unsupported/unavailable payloads.
+- Verify Central accepts application-scoped records only for the matching acknowledged grant.
+
+## 9. Decisions required before endpoint implementation
+
+1. Approve or revise the proposed application metric field set.
+2. Confirm worker discovery support matrix (Supervisor, systemd, containers) and process matching rules.
+3. Set worker heartbeat freshness threshold and source of truth.
+4. Set scheduler heartbeat freshness threshold and define its writer mechanism without creating customer cron configuration.
+5. Decide whether queue depth is in scope for v1; it is intentionally excluded here.
+6. Confirm status vocabulary and whether status belongs inside each data object or only in the Agent endpoint result.
+
+Until these decisions are confirmed, the existing 501 behavior remains safer than publishing a misleading status. This draft records the proposed wire contract; it does not claim the three Bridge capabilities are implemented.
