@@ -20,7 +20,29 @@ class BridgeController extends Controller
 
     public function metrics(): JsonResponse
     {
-        return $this->notImplemented('application_metrics');
+        $timestamp = now()->toISOString();
+
+        return $this->success([
+            'timestamp' => $timestamp,
+            'health' => [
+                'status' => 'ok',
+                'timestamp' => $timestamp,
+            ],
+            'info' => [
+                'application_name' => config('nadi-agent.info.application_name'),
+                'environment' => config('nadi-agent.info.environment'),
+                'laravel_version' => App::version(),
+                'php_version' => PHP_VERSION,
+            ],
+            'metrics' => [
+                'runtime' => [
+                    'memory_usage_bytes' => memory_get_usage(true),
+                    'memory_peak_bytes' => memory_get_peak_usage(true),
+                    'php_version' => PHP_VERSION,
+                    'laravel_version' => App::version(),
+                ],
+            ],
+        ]);
     }
 
     public function database(DatabaseProbe $databaseProbe): JsonResponse
