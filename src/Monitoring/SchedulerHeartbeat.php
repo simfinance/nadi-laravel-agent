@@ -228,13 +228,23 @@ class SchedulerHeartbeat
 
         $state = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
 
+        if (! is_array($state)) {
+            return null;
+        }
+
+        $expectedKeys = ['pid', 'started_at', 'finished_at', 'exit_code'];
+        $actualKeys = array_keys($state);
+        sort($expectedKeys);
+        sort($actualKeys);
+
         if (
-            ! is_array($state)
+            $actualKeys !== $expectedKeys
             || ! is_int($state['pid'] ?? null)
             || $state['pid'] < 1
             || ! is_string($state['started_at'] ?? null)
-            || ! array_key_exists('finished_at', $state)
-            || ! array_key_exists('exit_code', $state)
+            || ! ($state['finished_at'] === null || is_string($state['finished_at']))
+            || ! ($state['exit_code'] === null || is_int($state['exit_code']))
+            || (($state['finished_at'] === null) !== ($state['exit_code'] === null))
         ) {
             return null;
         }
