@@ -15,6 +15,31 @@ class QueueWorkerHeartbeat
     ) {
     }
 
+    public function clear(): void
+    {
+        $processId = getmypid();
+
+        if (! is_int($processId) || $processId < 1) {
+            return;
+        }
+
+        $heartbeatPath = storage_path(
+            'framework/cache/nadi/queue-heartbeats/' . $processId . '.json'
+        );
+
+        clearstatcache(true, $heartbeatPath);
+        $metadata = @lstat($heartbeatPath);
+
+        if (
+            is_array($metadata)
+            && (($metadata['mode'] & 0170000) === 0100000)
+        ) {
+            @unlink($heartbeatPath);
+        }
+
+        unset(self::$lastWrittenAt[$processId]);
+    }
+
     public function record(): void
     {
         $processId = getmypid();
@@ -24,21 +49,7 @@ class QueueWorkerHeartbeat
         }
 
         if (! $this->activationStateReader->allows('queue')) {
-            $heartbeatPath = storage_path(
-                'framework/cache/nadi/queue-heartbeats/' . $processId . '.json'
-            );
-
-            clearstatcache(true, $heartbeatPath);
-            $metadata = @lstat($heartbeatPath);
-
-            if (
-                is_array($metadata)
-                && (($metadata['mode'] & 0170000) === 0100000)
-            ) {
-                @unlink($heartbeatPath);
-            }
-
-            unset(self::$lastWrittenAt[$processId]);
+            $this->clear();
 
             return;
         }
