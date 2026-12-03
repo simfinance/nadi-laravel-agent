@@ -135,7 +135,7 @@ class QueueWorkerInspectorTest extends TestCase
 
         try
         {
-            $this->expectException(\\RuntimeException::class);
+            $this->expectException(\RuntimeException::class);
             $inspector->collect();
         }
         finally
@@ -150,7 +150,7 @@ class QueueWorkerInspectorTest extends TestCase
     {
         $fixturePath = tempnam(sys_get_temp_dir(), 'nadi-queue-worker-');
 
-        file_put_contents($fixturePath, "<?php\\nsleep(30);\\n");
+        file_put_contents($fixturePath, "<?php\nsleep(30);\n");
 
         $descriptors = [
             0 => ['pipe', 'r'],
