@@ -5,6 +5,9 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 use Nadi\LaravelAgent\Http\Controllers\BridgeController;
 use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
 use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
+use ReflectionClass;
 use Orchestra\Testbench\TestCase;
 
 class SchedulerHeartbeatTest extends TestCase
