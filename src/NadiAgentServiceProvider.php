@@ -2,19 +2,16 @@
 
 namespace Nadi\LaravelAgent;
 
-use Illuminate\Console\Events\ScheduledTaskFailed;
-use Illuminate\Console\Events\ScheduledTaskFinished;
-use Illuminate\Console\Events\ScheduledTaskStarting;
-use Illuminate\Foundation\Http\Events\RequestHandled;
-use Illuminate\Log\Events\MessageLogged;
-use Illuminate\Queue\Events\JobFailed;
-use Illuminate\Queue\Events\JobProcessed;
-use Illuminate\Queue\Events\JobProcessing;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Events\WorkerStopping;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
-use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
-use Nadi\LaravelAgent\Monitoring\MonitoringMetricsRecorder;
+use Nadi\LaravelAgent\Installer\BridgeApplicationConfiguration;
+use Nadi\LaravelAgent\Monitoring\QueueWorkerHeartbeat;
+use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
+use Throwable;
 
 class NadiAgentServiceProvider extends ServiceProvider
 {
@@ -28,103 +25,64 @@ class NadiAgentServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadManagedApplicationConfiguration();
+
         $this->loadRoutesFrom(__DIR__ . '/../routes/api.php');
 
-        Event::listen(
-            RequestHandled::class,
-            static function (RequestHandled $event): void {
-                if (! app(ActivationStateReader::class)->allows('metrics')) {
-                    return;
-                }
+        $this->app['events']->listen(Looping::class, function (): void {
+            $this->app->make(QueueWorkerHeartbeat::class)->record();
+        });
 
-                app(MonitoringMetricsRecorder::class)->recordRequest(
-                    $event->request,
-                    $event->response
-                );
+        $this->app['events']->listen(WorkerStopping::class, function (): void {
+            $this->app->make(QueueWorkerHeartbeat::class)->clear();
+        });
+
+        $this->app['events']->listen(CommandStarting::class, function (CommandStarting $event): void {
+            if ($event->command === 'schedule:run') {
+                $this->app->make(SchedulerHeartbeat::class)->recordStart();
             }
-        );
+        });
 
-        Event::listen(
-            MessageLogged::class,
-            static function (MessageLogged $event): void {
-                if (! app(ActivationStateReader::class)->allows('metrics')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordException($event);
+        $this->app['events']->listen(CommandFinished::class, function (CommandFinished $event): void {
+            if ($event->command === 'schedule:run') {
+                $this->app->make(SchedulerHeartbeat::class)->recordFinish($event->exitCode);
             }
-        );
-
-        Event::listen(
-            JobProcessing::class,
-            static function (): void {
-                if (! app(ActivationStateReader::class)->allows('queue')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordQueueActivity();
-            }
-        );
-
-        Event::listen(
-            JobProcessed::class,
-            static function (): void {
-                if (! app(ActivationStateReader::class)->allows('queue')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordQueueProcessed();
-            }
-        );
-
-        Event::listen(
-            JobFailed::class,
-            static function (): void {
-                if (! app(ActivationStateReader::class)->allows('queue')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordQueueFailed();
-            }
-        );
-
-        Event::listen(
-            ScheduledTaskStarting::class,
-            static function (): void {
-                if (! app(ActivationStateReader::class)->allows('scheduler')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordSchedulerActivity();
-            }
-        );
-
-        Event::listen(
-            ScheduledTaskFinished::class,
-            static function (): void {
-                if (! app(ActivationStateReader::class)->allows('scheduler')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordSchedulerFinished();
-            }
-        );
-
-        Event::listen(
-            ScheduledTaskFailed::class,
-            static function (): void {
-                if (! app(ActivationStateReader::class)->allows('scheduler')) {
-                    return;
-                }
-
-                app(MonitoringMetricsRecorder::class)->recordSchedulerFailed();
-            }
-        );
+        });
 
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallCommand::class,
             ]);
+        }
+    }
+
+    private function loadManagedApplicationConfiguration(): void
+    {
+        config([
+            'nadi-agent.enabled' => false,
+            'nadi-agent.allowed_ips' => [],
+            'nadi-agent.credential_file' => null,
+            'nadi-agent.activation_state_file' => null,
+            'nadi-agent.activation_application_id' => null,
+            'nadi-agent.activation_application_key' => null,
+        ]);
+
+        try {
+            $configuration = $this->app
+                ->make(BridgeApplicationConfiguration::class)
+                ->load(base_path());
+
+            if ($configuration !== null) {
+                $values = [];
+
+                foreach ($configuration as $key => $value) {
+                    $values['nadi-agent.' . $key] = $value;
+                }
+
+                config($values);
+            }
+        } catch (Throwable) {
+            // Keep the Bridge disabled when managed configuration is unavailable.
         }
     }
 }

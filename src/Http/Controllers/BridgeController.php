@@ -5,11 +5,10 @@ namespace Nadi\LaravelAgent\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\App;
-use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
-use Nadi\LaravelAgent\Monitoring\ApplicationMetricsCollector;
 use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
-use Nadi\LaravelAgent\Monitoring\QueueMetricsCollector;
-use Nadi\LaravelAgent\Monitoring\SchedulerMetricsCollector;
+use Nadi\LaravelAgent\Monitoring\QueueWorkerInspector;
+use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
+use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
 
 class BridgeController extends Controller
 {
@@ -21,9 +20,31 @@ class BridgeController extends Controller
         ]);
     }
 
-    public function metrics(ApplicationMetricsCollector $collector): JsonResponse
+    public function metrics(): JsonResponse
     {
-        return $this->success($collector->collect());
+        $timestamp = now()->toISOString();
+
+        return $this->success([
+            'timestamp' => $timestamp,
+            'health' => [
+                'status' => 'ok',
+                'timestamp' => $timestamp,
+            ],
+            'info' => [
+                'application_name' => config('nadi-agent.info.application_name'),
+                'environment' => config('nadi-agent.info.environment'),
+                'laravel_version' => App::version(),
+                'php_version' => PHP_VERSION,
+            ],
+            'metrics' => [
+                'runtime' => [
+                    'memory_usage_bytes' => memory_get_usage(true),
+                    'memory_peak_bytes' => memory_get_peak_usage(true),
+                    'php_version' => PHP_VERSION,
+                    'laravel_version' => App::version(),
+                ],
+            ],
+        ]);
     }
 
     public function database(DatabaseProbe $databaseProbe): JsonResponse
@@ -37,14 +58,37 @@ class BridgeController extends Controller
         ], $statusCode);
     }
 
-    public function queue(QueueMetricsCollector $collector): JsonResponse
+    public function queue(QueueWorkerInspector $queueWorkerInspector): JsonResponse
     {
-        return $this->success($collector->collect());
+        try {
+            $data = $queueWorkerInspector->collect();
+
+            if ($data['status'] === 'unsupported') {
+                return response()->json([
+                    'success' => false,
+                    'error' => [
+                        'code' => 'queue_driver_unsupported',
+                        'message' => 'Queue worker monitoring is not supported for the configured queue driver.',
+                        'capability' => 'queue_monitoring',
+                    ],
+                ], 501);
+            }
+
+            return $this->success($data);
+        } catch (\Throwable) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'queue_process_inspection_unavailable',
+                    'message' => 'Queue worker process inspection is unavailable.',
+                ],
+            ], 503);
+        }
     }
 
-    public function scheduler(SchedulerMetricsCollector $collector): JsonResponse
+    public function scheduler(SchedulerHeartbeat $schedulerHeartbeat): JsonResponse
     {
-        return $this->success($collector->collect());
+        return $this->success($schedulerHeartbeat->collect());
     }
 
     public function applicationLogs(ApplicationLogReader $logReader): JsonResponse
@@ -68,5 +112,17 @@ class BridgeController extends Controller
             'success' => true,
             'data' => $data,
         ]);
+    }
+
+    private function notImplemented(string $capability): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error' => [
+                'code' => 'capability_not_implemented',
+                'message' => 'This monitoring capability is not available in this bridge version.',
+                'capability' => $capability,
+            ],
+        ], 501);
     }
 }
