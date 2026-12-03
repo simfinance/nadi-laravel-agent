@@ -37,6 +37,29 @@ class SchedulerHeartbeatTest extends TestCase
         self::assertSame('missing', $result['heartbeat']['status']);
     }
 
+    public function test_a_successful_schedule_run_is_available_even_when_no_task_is_due(): void
+    {
+        $activationStateReader = $this->createMock(ActivationStateReader::class);
+        $activationStateReader
+            ->expects(self::exactly(2))
+            ->method('allows')
+            ->with('scheduler')
+            ->willReturn(true);
+
+        $heartbeat = new SchedulerHeartbeat($activationStateReader);
+        $heartbeat->recordStart();
+        $heartbeat->recordFinish(0);
+
+        $result = $heartbeat->collect();
+
+        self::assertSame('available', $result['status']);
+        self::assertSame('fresh', $result['heartbeat']['status']);
+        self::assertSame('completed', $result['last_run']['status']);
+        self::assertSame(0, $result['last_run']['exit_code']);
+
+        $heartbeat->clear();
+    }
+
     public function test_scheduler_endpoint_returns_the_heartbeat_envelope(): void
     {
         $heartbeat = new SchedulerHeartbeat(new ActivationStateReader());
