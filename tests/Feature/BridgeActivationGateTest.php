@@ -2,7 +2,6 @@
 
 namespace Nadi\LaravelAgent\Tests\Feature;
 
-use Illuminate\Foundation\Testing\Concerns\InteractsWithAuthentication;
 use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
 use Nadi\LaravelAgent\NadiAgentServiceProvider;
 use Orchestra\Testbench\TestCase;
