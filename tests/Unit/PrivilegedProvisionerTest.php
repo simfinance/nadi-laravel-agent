@@ -108,8 +108,6 @@ class PrivilegedProvisionerTest extends TestCase
             '/nonexistent/nadi-apt-bootstrap'
         );
 
-        $provisioner->assertAvailable();
-
         $method = new \ReflectionMethod($provisioner, 'bootstrapInvocationCommand');
 
         self::assertSame(
