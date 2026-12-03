@@ -48,21 +48,31 @@ class SchedulerHeartbeat
         }
 
         $processId = getmypid();
-        $state = $this->readState(LOCK_EX);
+        $handle = $this->openStateFile(LOCK_EX, false);
 
-        if (
-            ! is_int($processId)
-            || ! is_array($state)
-            || ($state['pid'] ?? null) !== $processId
-            || ! is_string($state['started_at'] ?? null)
-        ) {
+        if (! is_int($processId) || $handle === null) {
             return;
         }
 
-        $state['finished_at'] = now()->toISOString();
-        $state['exit_code'] = $exitCode;
+        try {
+            $state = $this->decodeState($handle);
 
-        $this->writeState($state);
+            if (
+                ! is_array($state)
+                || ($state['pid'] ?? null) !== $processId
+                || ! is_string($state['started_at'] ?? null)
+            ) {
+                return;
+            }
+
+            $state['finished_at'] = now()->toISOString();
+            $state['exit_code'] = $exitCode;
+
+            $this->storeState($handle, $state);
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
     }
 
     public function clear(): void
@@ -174,20 +184,7 @@ class SchedulerHeartbeat
         }
 
         try {
-            $payload = json_encode($state, JSON_THROW_ON_ERROR);
-
-            if (strlen($payload) > self::MAXIMUM_FILE_SIZE) {
-                return;
-            }
-
-            rewind($handle);
-            ftruncate($handle, 0);
-
-            if (fwrite($handle, $payload) !== strlen($payload)) {
-                return;
-            }
-
-            fflush($handle);
+            $this->storeState($handle, $state);
         } catch (Throwable) {
             // Scheduler monitoring must never interrupt scheduler execution.
         } finally {
@@ -207,36 +204,60 @@ class SchedulerHeartbeat
         }
 
         try {
-            rewind($handle);
-            $contents = stream_get_contents($handle, self::MAXIMUM_FILE_SIZE + 1);
-
-            if (
-                ! is_string($contents)
-                || $contents === ''
-                || strlen($contents) > self::MAXIMUM_FILE_SIZE
-            ) {
-                return null;
-            }
-
-            $state = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
-
-            if (
-                ! is_array($state)
-                || ($state['pid'] ?? null) < 1
-                || ! is_string($state['started_at'] ?? null)
-                || ! array_key_exists('finished_at', $state)
-                || ! array_key_exists('exit_code', $state)
-            ) {
-                return null;
-            }
-
-            return $state;
+            return $this->decodeState($handle);
         } catch (Throwable) {
             return null;
         } finally {
             flock($handle, LOCK_UN);
             fclose($handle);
         }
+    }
+
+    private function decodeState(mixed $handle): ?array
+    {
+        rewind($handle);
+        $contents = stream_get_contents($handle, self::MAXIMUM_FILE_SIZE + 1);
+
+        if (
+            ! is_string($contents)
+            || $contents === ''
+            || strlen($contents) > self::MAXIMUM_FILE_SIZE
+        ) {
+            return null;
+        }
+
+        $state = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
+
+        if (
+            ! is_array($state)
+            || ! is_int($state['pid'] ?? null)
+            || $state['pid'] < 1
+            || ! is_string($state['started_at'] ?? null)
+            || ! array_key_exists('finished_at', $state)
+            || ! array_key_exists('exit_code', $state)
+        ) {
+            return null;
+        }
+
+        return $state;
+    }
+
+    private function storeState(mixed $handle, array $state): void
+    {
+        $payload = json_encode($state, JSON_THROW_ON_ERROR);
+
+        if (strlen($payload) > self::MAXIMUM_FILE_SIZE) {
+            return;
+        }
+
+        rewind($handle);
+        ftruncate($handle, 0);
+
+        if (fwrite($handle, $payload) !== strlen($payload)) {
+            return;
+        }
+
+        fflush($handle);
     }
 
     private function openStateFile(int $lock, bool $create): mixed
@@ -280,7 +301,10 @@ class SchedulerHeartbeat
             return null;
         }
 
-        $handle = @fopen($path, $create ? 'c+' : 'r+');
+        $handle = @fopen(
+            $path,
+            $create ? 'c+' : ($lock === LOCK_SH ? 'rb' : 'r+')
+        );
 
         if ($handle === false) {
             return null;
