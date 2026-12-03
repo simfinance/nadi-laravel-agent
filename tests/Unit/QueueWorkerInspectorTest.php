@@ -52,12 +52,9 @@ class QueueWorkerInspectorTest extends TestCase
         $response = (new BridgeController())->queue(new QueueWorkerInspector());
         $payload = json_decode($response->getContent(), true, 16, JSON_THROW_ON_ERROR);
 
-        self::assertSame(200, $response->getStatusCode());
-        self::assertSame(true, $payload['success']);
-        self::assertSame('unsupported', $payload['data']['status']);
-        self::assertSame('sync', $payload['data']['driver']);
-        self::assertArrayHasKey('observed_at', $payload['data']);
-        self::assertArrayHasKey('process_inspection', $payload['data']);
-        self::assertArrayHasKey('workers', $payload['data']);
+        self::assertSame(501, $response->getStatusCode());
+        self::assertSame(false, $payload['success']);
+        self::assertSame('queue_driver_unsupported', $payload['error']['code']);
+        self::assertSame('queue_monitoring', $payload['error']['capability']);
     }
 }
