@@ -153,7 +153,7 @@ class PrivilegedProvisioner
         array $applicationManifest,
         array $applicationTargets,
         array $runtimeIdentities,
-        array $centralSourceIps,
+        array $centralSourceIps = [],
         callable $enrollmentTokenProvider
     ): array {
         $this->assertAvailable();
@@ -171,7 +171,9 @@ class PrivilegedProvisioner
             throw new RuntimeException('Verified signed release material is incomplete.');
         }
 
-        $this->assertCentralSourceIps($centralSourceIps);
+        if ($centralSourceIps !== []) {
+            $this->assertCentralSourceIps($centralSourceIps);
+        }
 
         $manifestApplications = $applicationManifest['applications'] ?? null;
 
