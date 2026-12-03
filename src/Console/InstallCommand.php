@@ -126,6 +126,7 @@ class InstallCommand extends Command
                 $applicationManifest,
                 $applicationTargets,
                 $result['php_fpm_identities'],
+                [],
                 fn (): string => (string) $this->secret('Enter the one-time NADI enrollment token')
             );
         } catch (Throwable $exception) {
