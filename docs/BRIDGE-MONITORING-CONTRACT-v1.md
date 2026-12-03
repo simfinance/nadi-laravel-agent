@@ -1,6 +1,6 @@
 # NADI Laravel Bridge Monitoring Contract v1 (Draft)
 
-Status: implementation draft for coordinated review  
+Status: application metrics baseline implemented; queue and scheduler remain draft proposals  
 Target: Bridge RC, Agent RC, and Central ingestion  
 Compatibility baseline: Laravel 10 / PHP 8.2 pilot  
 Last reviewed: 2026-12-03
@@ -71,18 +71,22 @@ The Agent adapter expects Bridge `data` to contain timestamp and three sections:
 
 The Agent forwards these fields without renaming them into `application_metrics`.
 
-The approved specifications do not fully enumerate the contents of `health`, `info`, and `metrics`. These field proposals require review before implementation:
+The Bridge implements the following bounded baseline. It contains only runtime facts and the existing installer-managed application identity fields:
 
-| Proposed field | Meaning | Safety constraint |
+| Field | Meaning | Safety constraint |
 |---|---|---|
+| `health.status` | Bridge endpoint response status (`ok`) | Does not claim database, queue, or scheduler health |
+| `health.timestamp` | Observation timestamp | ISO-8601 timestamp |
+| `info.application_name` | Installer-managed application display name | No arbitrary configuration |
+| `info.environment` | Installer-managed environment label | No environment-variable dump |
+| `info.php_version` | PHP runtime version | Version string only |
+| `info.laravel_version` | Laravel version | Version string only |
 | `metrics.runtime.memory_usage_bytes` | Current PHP memory use | Numeric only |
 | `metrics.runtime.memory_peak_bytes` | Peak PHP memory use | Numeric only |
 | `metrics.runtime.php_version` | PHP runtime version | Version string only |
 | `metrics.runtime.laravel_version` | Laravel version | Version string only |
-| `metrics.custom` | Explicitly registered custom metrics | Bounded names, labels, and cardinality |
-| `metrics.exceptions` | Aggregated exception counters | Counts and bounded exception type identifiers only |
 
-Do not expose request URLs, request bodies, SQL text, stack traces, environment variables, arbitrary config, or user identifiers.
+The `metrics.custom` and `metrics.exceptions` fields remain out of scope until a bounded registration/aggregation contract is agreed. Do not expose request URLs, request bodies, SQL text, stack traces, environment variables, arbitrary config, or user identifiers.
 
 ## 4. Queue data object (proposed)
 
@@ -186,11 +190,11 @@ Before marking a capability supported:
 
 ## 9. Decisions required before endpoint implementation
 
-1. Approve or revise the proposed application metric field set.
+1. Decide whether custom metrics and aggregated exception counters should be added in a later contract revision; the implemented baseline above is intentionally fixed and bounded.
 2. Confirm worker discovery support matrix (Supervisor, systemd, containers) and process matching rules.
 3. Set worker heartbeat freshness threshold and source of truth.
 4. Set scheduler heartbeat freshness threshold and define its writer mechanism without creating customer cron configuration.
 5. Decide whether queue depth is in scope for v1; it is intentionally excluded here.
 6. Confirm status vocabulary and whether status belongs inside each data object or only in the Agent endpoint result.
 
-Until these decisions are confirmed, the existing 501 behavior remains safer than publishing a misleading status. This draft records the proposed wire contract; it does not claim the three Bridge capabilities are implemented.
+Application metrics now returns the bounded baseline defined in section 3. Queue and scheduler retain HTTP 501 until their process/heartbeat evidence sources and wire contracts are agreed; publishing an inferred status would be misleading. This draft does not claim queue or scheduler monitoring is implemented.
