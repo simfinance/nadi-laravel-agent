@@ -221,6 +221,7 @@ class PreflightTest extends TestCase
 
         self::assertFalse(method_exists($preflight, 'hasTrustedNadiAptSource'));
         self::assertFalse(method_exists($preflight, 'hasAptSandboxUser'));
+        self::assertFalse(method_exists($preflight, 'isTrustedRootFile'));
     }
 
 }
