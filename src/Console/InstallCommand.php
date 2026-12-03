@@ -22,6 +22,7 @@ class InstallCommand extends Command
         ReleaseManifestClient $releaseManifestClient,
         ReleaseArtifactDownloader $artifactDownloader,
         EnrollmentManifestBuilder $manifestBuilder,
+        HostBootstrapBundleDownloader $hostBootstrapDownloader,
         PrivilegedProvisioner $provisioner
     ): int {
         $this->info('NADI Agent installer');
@@ -129,9 +130,18 @@ class InstallCommand extends Command
         ));
 
         try {
+            $hostBootstrapBundle = $hostBootstrapDownloader->download(
+                $manifest,
+                $result['architecture'],
+                $stagingDirectory
+            );
+
+            $this->line('<fg=green>PASS</> host_bootstrap_artifact_digests');
+
             $provisioned = $provisioner->installAgent(
                 $signedRelease,
                 $binaryPath,
+                $hostBootstrapBundle,
                 $applicationManifest,
                 $applicationTargets,
                 $result['php_fpm_identities'],
