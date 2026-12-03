@@ -3,16 +3,6 @@
 return [
     'central_url' => 'https://nadi.pesantrenalirsyad.org',
 
-    /*
-     * Infrastructure-verified Central egress addresses used by private
-     * Bridge endpoint allowlisting. Set by the deployment policy, not
-     * prompted for or guessed by the application developer.
-     */
-    'central_source_ips' => array_values(array_filter(array_map(
-        'trim',
-        explode(',', (string) env('NADI_CENTRAL_SOURCE_IPS', ''))
-    ))),
-
     'release_manifest_url' => 'https://nadi.pesantrenalirsyad.org/api/v1/nadi/releases/manifest',
 
     'release_key_id' => 'nadi-agent-release-2026-01',
