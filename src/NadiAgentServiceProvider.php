@@ -4,10 +4,13 @@ namespace Nadi\LaravelAgent;
 
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
 use Nadi\LaravelAgent\Installer\BridgeApplicationConfiguration;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerHeartbeat;
+use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
 use Throwable;
 
 class NadiAgentServiceProvider extends ServiceProvider
@@ -32,6 +35,18 @@ class NadiAgentServiceProvider extends ServiceProvider
 
         $this->app['events']->listen(WorkerStopping::class, function (): void {
             $this->app->make(QueueWorkerHeartbeat::class)->clear();
+        });
+
+        $this->app['events']->listen(CommandStarting::class, function (CommandStarting $event): void {
+            if ($event->command === 'schedule:run') {
+                $this->app->make(SchedulerHeartbeat::class)->recordStart();
+            }
+        });
+
+        $this->app['events']->listen(CommandFinished::class, function (CommandFinished $event): void {
+            if ($event->command === 'schedule:run') {
+                $this->app->make(SchedulerHeartbeat::class)->recordFinish($event->exitCode);
+            }
         });
 
         if ($this->app->runningInConsole()) {
