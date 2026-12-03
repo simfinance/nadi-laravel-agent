@@ -1,6 +1,6 @@
 # NADI Laravel Bridge Monitoring Contract v1 (Draft)
 
-Status: application metrics baseline implemented; queue and scheduler remain draft proposals  
+Status: application metrics and queue baseline implemented; scheduler remains a draft proposal  
 Target: Bridge RC, Agent RC, and Central ingestion  
 Compatibility baseline: Laravel 10 / PHP 8.2 pilot  
 Last reviewed: 2026-12-03
@@ -197,7 +197,7 @@ Before marking a capability supported:
 - Verify Agent maps available payloads into existing Central streams and does not emit queue/scheduler records for unsupported/unavailable payloads.
 - Verify Central accepts application-scoped records only for the matching acknowledged grant.
 
-## 9. Decisions required before endpoint implementation
+## 9. Remaining validation and contract decisions
 
 1. Decide whether custom metrics and aggregated exception counters should be added in a later contract revision; the implemented baseline above is intentionally fixed and bounded.
 2. Validate process visibility and worker matching on the supported host image/process-manager matrix (Supervisor, systemd, containers).
