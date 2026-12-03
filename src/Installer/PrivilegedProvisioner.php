@@ -645,6 +645,17 @@ class PrivilegedProvisioner
             throw new RuntimeException('Unable to set the NADI bootstrap directory mode.');
         }
 
+        $sourceDirectory = dirname($sourcePath);
+        $resolvedSourceDirectory = realpath($sourceDirectory);
+
+        if (
+            $resolvedSourceDirectory === false
+            || realpath($sourcePath) !== $sourcePath
+            || ! str_starts_with($sourcePath, $resolvedSourceDirectory . DIRECTORY_SEPARATOR)
+        ) {
+            throw new RuntimeException('Staged NADI bootstrap source path is not a stable regular path.');
+        }
+
         $process = new Process([
             $this->sudoPath,
             '-n',
