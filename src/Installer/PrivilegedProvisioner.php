@@ -60,6 +60,59 @@ class PrivilegedProvisioner
         return $uid === 0;
     }
 
+    private function sudoAuthorizationCommand(bool $interactive): array
+    {
+        $this->assertDeploymentUser();
+
+        $command = [
+            $this->sudoPath,
+        ];
+
+        if (! $interactive) {
+            $command[] = '-n';
+        }
+
+        $command[] = '-v';
+
+        return $command;
+    }
+
+    private function authorizePrivilegedAccess(): void
+    {
+        $interactive = function_exists('stream_isatty')
+            && defined('STDIN')
+            && defined('STDERR')
+            && stream_isatty(STDIN)
+            && stream_isatty(STDERR);
+
+        $process = new Process($this->sudoAuthorizationCommand($interactive));
+        $process->setTimeout(120);
+        $process->setEnv([
+            'NADI_ENROLLMENT_TOKEN' => false,
+            'NADI_AGENT_TOKEN' => false,
+        ]);
+
+        if ($interactive) {
+            $process->setTty(true);
+        }
+
+        try {
+            $process->run();
+        } catch (Throwable $exception) {
+            throw new RuntimeException(
+                'Unable to obtain system-provisioning authorization. Run php artisan nadi:install from an interactive terminal using an account authorized by the host administrator. No provisioning or enrollment was attempted.',
+                0,
+                $exception
+            );
+        }
+
+        if (! $process->isSuccessful()) {
+            throw new RuntimeException(
+                'System-provisioning authorization was denied or unavailable. Use an account with host-approved sudo access and rerun php artisan nadi:install. No provisioning or enrollment was attempted.'
+            );
+        }
+    }
+
     private function invocationCommand(): array
     {
         $this->assertDeploymentUser();
@@ -96,6 +149,7 @@ class PrivilegedProvisioner
         callable $enrollmentTokenProvider
     ): array {
         $this->assertAvailable();
+        $this->authorizePrivilegedAccess();
 
         $manifestJson = $signedRelease['manifest_json'] ?? null;
         $signature = $signedRelease['signature'] ?? null;
