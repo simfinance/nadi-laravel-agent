@@ -81,8 +81,10 @@ class PrivilegedProvisioner
     {
         $interactive = function_exists('stream_isatty')
             && defined('STDIN')
+            && defined('STDOUT')
             && defined('STDERR')
             && stream_isatty(STDIN)
+            && stream_isatty(STDOUT)
             && stream_isatty(STDERR);
 
         $process = new Process($this->sudoAuthorizationCommand($interactive));
