@@ -41,7 +41,6 @@ class QueueWorkerInspectorTest extends TestCase
 
         $heartbeat->record();
 
-        self::assertTrue(true);
     }
 
     public function test_it_returns_a_bounded_queue_response_envelope(): void
