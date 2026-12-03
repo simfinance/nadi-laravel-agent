@@ -1,6 +1,6 @@
 # NADI Laravel Bridge Monitoring Contract v1 (Draft)
 
-Status: application metrics and queue baseline implemented; scheduler remains a draft proposal  
+Status: application metrics, queue, and scheduler baselines implemented; pilot validation remains open  
 Target: Bridge RC, Agent RC, and Central ingestion  
 Compatibility baseline: Laravel 10 / PHP 8.2 pilot  
 Last reviewed: 2026-12-03
@@ -127,39 +127,40 @@ Implemented behavior:
 - The `sync` and `null` queue drivers return HTTP 501 with `queue_driver_unsupported`; the Agent records the capability as unsupported and does not forward queue telemetry. No detected worker for an asynchronous driver is `unknown`, not proof that configured workers are down.
 - Process-inspection failure returns HTTP 503. Queue depth and configured worker counts remain out of scope.
 
-## 5. Scheduler data object (proposed)
+## 5. Scheduler data object
 
-The architecture requires Laravel scheduler heartbeat/events and explicitly prohibits treating a moment with no due task as scheduler failure. Exact fields and freshness thresholds are not specified. This shape is a proposal, not a finalized wire contract:
+The Bridge now observes Laravel's console command lifecycle events for `schedule:run`. The scheduler heartbeat records the invocation start, completion timestamp, and exit code. It does not inspect or expose scheduled command strings, arguments, task payloads, or secrets.
+
+Example:
 
 ```json
 {
     "observed_at": "2026-12-03T00:00:00Z",
     "status": "available",
+    "source": "laravel_console_command_events",
     "heartbeat": {
         "status": "fresh",
-        "latest_at": "2026-12-03T00:00:00Z",
-        "age_seconds": 42
+        "latest_at": "2026-12-03T00:00:00+00:00",
+        "age_seconds": 12,
+        "freshness_seconds": 180
     },
-    "events": {
-        "completed": 18,
-        "failed": 1,
-        "last_completed_at": "2026-12-03T00:00:00Z",
-        "last_failed_at": null
-    },
-    "schedule": {
-        "registered_tasks": 4,
-        "due_at_observation": 0
+    "last_run": {
+        "status": "completed",
+        "started_at": "2026-12-03T00:00:00Z",
+        "finished_at": "2026-12-03T00:00:01Z",
+        "exit_code": 0
     }
 }
 ```
 
-Required semantics:
-- Use Laravel scheduler lifecycle/events or an equivalent explicit heartbeat mechanism.
-- Do not create or edit system cron entries as a side effect of monitoring.
-- `due_at_observation = 0` is informational and must not set scheduler status to unavailable.
-- No recent task event alone cannot prove scheduler failure when no task was due during the observation period.
-- Freshness thresholds and behavior for Laravel versions/platforms without required event hooks must be documented and compatibility-tested.
-- Do not expose command strings, arguments, task payloads, or secrets.
+Implemented behavior:
+- `CommandStarting` and `CommandFinished` events are observed only when the command name is exactly `schedule:run`.
+- A fresh invocation with exit code 0 is `available`; a non-zero exit code is `degraded`; a stale last invocation is `unavailable`; no observed invocation is `unknown`.
+- The baseline heartbeat freshness threshold is 180 seconds and requires pilot validation against the actual scheduler cadence.
+- A scheduler invocation that completes successfully with no due tasks still produces a fresh heartbeat and remains `available`; no due task is not treated as scheduler failure.
+- The minimal state is stored under `storage/framework/cache/nadi/scheduler-heartbeat.json`, only while the scheduler capability has a valid Activation Grant.
+- The Bridge does not create, inspect, or edit cron entries and does not start, stop, or modify scheduler processes.
+- Heartbeat storage errors are isolated from scheduler execution; process-level permission and storage issues remain visible as missing/stale evidence rather than fabricated health.
 
 ## 6. Status vocabulary (proposed)
 
@@ -202,8 +203,8 @@ Before marking a capability supported:
 1. Decide whether custom metrics and aggregated exception counters should be added in a later contract revision; the implemented application-metrics baseline is intentionally fixed and bounded.
 2. Validate process visibility and worker matching on the pilot host image and its Supervisor/systemd/container process-manager configuration.
 3. Validate the 180-second default heartbeat freshness threshold and worker-sleep-derived extension on the pilot.
-4. Define and validate the scheduler heartbeat writer and freshness threshold without creating customer cron configuration.
+4. Validate scheduler command-event coverage for the pilot's actual `schedule:run` or `schedule:work` invocation pattern and the 180-second freshness threshold.
 5. Decide whether queue depth is in scope for a later revision; it is intentionally excluded from the current implementation.
 6. Confirm whether the current data-level status vocabulary is sufficient for Central dashboards.
 
-Application metrics and the initial Queue Monitoring baseline are implemented as described in sections 3 and 4. Queue process visibility and heartbeat behavior still require pilot validation. Scheduler retains HTTP 501 until its Laravel heartbeat/event source is implemented and validated.
+Application metrics, Queue Monitoring, and Scheduler Monitoring baselines are implemented as described in sections 3, 4, and 5. Queue process visibility, queue heartbeat, scheduler command-event coverage, and freshness thresholds still require pilot VM validation.
