@@ -47,12 +47,10 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        $centralSourceIpInput = $this->ask(
-            'Enter Central source IP address(es) verified by infrastructure, separated by commas'
-        );
+        $centralSourceIps = (array) config('nadi-agent.central_source_ips', []);
 
         $centralSourceIps = array_values(array_unique(array_filter(
-            array_map('trim', explode(',', (string) $centralSourceIpInput)),
+            array_map('trim', $centralSourceIps),
             static fn (string $address): bool => $address !== ''
         )));
 
@@ -64,7 +62,7 @@ class InstallCommand extends Command
                 static fn (string $address): bool => filter_var($address, FILTER_VALIDATE_IP) === false
             )) > 0
         ) {
-            $this->error('One to sixteen exact Central source IP addresses verified by infrastructure are required.');
+            $this->error('Central source IPs are not configured with valid infrastructure-verified values. Configure the approved source IPs in the application deployment configuration before running NADI installation.');
 
             return self::FAILURE;
         }
