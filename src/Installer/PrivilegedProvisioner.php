@@ -34,7 +34,6 @@ class PrivilegedProvisioner
     public function assertAvailable(): void
     {
         $this->assertDeploymentUser();
-        $this->assertTrustedExecutable($this->bootstrapPath, 'NADI APT bootstrap');
         $this->assertTrustedExecutable($this->sudoPath, 'sudo');
     }
 
