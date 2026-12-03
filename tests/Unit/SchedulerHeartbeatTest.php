@@ -131,7 +131,7 @@ class SchedulerHeartbeatTest extends TestCase
 
     public function test_scheduler_events_are_filtered_to_schedule_run_only(): void
     {
-        $heartbeat = \\Mockery::mock(SchedulerHeartbeat::class);
+        $heartbeat = \Mockery::mock(SchedulerHeartbeat::class);
         $heartbeat
             ->shouldReceive('recordStart')
             ->once();
