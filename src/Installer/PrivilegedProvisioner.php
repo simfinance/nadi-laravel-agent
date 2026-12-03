@@ -17,7 +17,13 @@ class PrivilegedProvisioner
 
     private const BOOTSTRAP_PACKAGE_NAME = 'nadi-provision-helper';
 
-    private const MAXIMUM_BOOTSTRAP_REQUEST_BYTES = 2097152;
+    private const MAXIMUM_BOOTSTRAP_REQUEST_BYTES = 100663296;
+
+    private const MAXIMUM_BOOTSTRAP_BINARY_BYTES = 67108864;
+
+    private const MAXIMUM_BOOTSTRAP_KEYRING_BYTES = 1048576;
+
+    private const MAXIMUM_BOOTSTRAP_SOURCE_BYTES = 16384;
 
     private const MAXIMUM_REQUEST_BYTES = 65536;
 
@@ -481,13 +487,31 @@ class PrivilegedProvisioner
         $bootstrapTemporaryPath = $bootstrapDestinationDirectory . '/.nadi-apt-bootstrap.tmp';
         $bootstrapPath = $this->bootstrapPath;
 
+        $bootstrapBinary = file_get_contents($binaryPath);
+        $keyring = file_get_contents($keyringPath);
+        $source = file_get_contents($sourcePath);
+
+        if (
+            ! is_string($bootstrapBinary)
+            || $bootstrapBinary === ''
+            || strlen($bootstrapBinary) > self::MAXIMUM_BOOTSTRAP_BINARY_BYTES
+            || ! is_string($keyring)
+            || $keyring === ''
+            || strlen($keyring) > self::MAXIMUM_BOOTSTRAP_KEYRING_BYTES
+            || ! is_string($source)
+            || $source === ''
+            || strlen($source) > self::MAXIMUM_BOOTSTRAP_SOURCE_BYTES
+        ) {
+            throw new RuntimeException('Host bootstrap bundle assets are missing or exceed the allowed size.');
+        }
+
         $request = [
             'protocol_version' => 1,
             'manifest_base64' => base64_encode($manifestJson),
             'signature_base64' => $signature,
-            'bootstrap_binary_base64' => base64_encode(file_get_contents($binaryPath)),
-            'keyring_base64' => base64_encode(file_get_contents($keyringPath)),
-            'source_base64' => base64_encode(file_get_contents($sourcePath)),
+            'bootstrap_binary_base64' => base64_encode($bootstrapBinary),
+            'keyring_base64' => base64_encode($keyring),
+            'source_base64' => base64_encode($source),
         ];
 
         try {
@@ -557,6 +581,9 @@ class PrivilegedProvisioner
             if (function_exists('sodium_memzero')) {
                 sodium_memzero($requestBody);
                 sodium_memzero($stdin);
+                sodium_memzero($bootstrapBinary);
+                sodium_memzero($keyring);
+                sodium_memzero($source);
             }
 
             unset($process, $requestBody, $request);
