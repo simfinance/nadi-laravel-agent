@@ -162,6 +162,10 @@ class ReleaseManifestVerifier
             throw new RuntimeException('Release manifest contains no valid artifacts.');
         }
 
+        if (array_key_exists('host_bootstrap', $manifest)) {
+            $this->validateHostBootstrap($manifest['host_bootstrap']);
+        }
+
         $seenPlatforms = [];
 
         foreach ($manifest['artifacts'] as $artifact) {
@@ -218,6 +222,86 @@ class ReleaseManifestVerifier
             }
 
             $seenPlatforms[$platform] = true;
+        }
+    }
+
+    private function validateHostBootstrap(mixed $bootstrap): void
+    {
+        if (
+            ! is_array($bootstrap)
+            || array_is_list($bootstrap)
+            || ! isset($bootstrap['artifacts'], $bootstrap['keyring'], $bootstrap['source'])
+            || ! is_array($bootstrap['artifacts'])
+            || ! array_is_list($bootstrap['artifacts'])
+            || count($bootstrap['artifacts']) !== 2
+        ) {
+            throw new RuntimeException('Host bootstrap manifest shape is invalid.');
+        }
+
+        $seenArchitectures = [];
+
+        foreach ($bootstrap['artifacts'] as $artifact) {
+            if (
+                ! is_array($artifact)
+                || ($artifact['os'] ?? null) !== 'linux'
+                || ! in_array($artifact['architecture'] ?? null, ['amd64', 'arm64'], true)
+            ) {
+                throw new RuntimeException('Host bootstrap artifact platform is invalid.');
+            }
+
+            $this->validateReleaseAsset($artifact);
+
+            $architecture = $artifact['architecture'];
+
+            if (isset($seenArchitectures[$architecture])) {
+                throw new RuntimeException('Host bootstrap architecture is duplicated.');
+            }
+
+            $seenArchitectures[$architecture] = true;
+        }
+
+        if (! isset($seenArchitectures['amd64'], $seenArchitectures['arm64'])) {
+            throw new RuntimeException('Host bootstrap must contain AMD64 and ARM64 assets.');
+        }
+
+        $this->validateReleaseAsset($bootstrap['keyring']);
+        $this->validateReleaseAsset($bootstrap['source']);
+
+        if (
+            $bootstrap['keyring']['filename'] !== 'nadi-archive-keyring.gpg'
+            || $bootstrap['source']['filename'] !== 'nadi.list'
+        ) {
+            throw new RuntimeException('Host bootstrap trust asset filenames are invalid.');
+        }
+    }
+
+    private function validateReleaseAsset(mixed $asset): void
+    {
+        if (
+            ! is_array($asset)
+            || ! is_string($asset['filename'] ?? null)
+            || ! preg_match('/^[A-Za-z0-9._-]+$/D', $asset['filename'])
+            || $asset['filename'] === '.'
+            || $asset['filename'] === '..'
+            || ! is_string($asset['url'] ?? null)
+            || ! is_string($asset['sha256'] ?? null)
+            || ! preg_match('/^[a-f0-9]{64}$/D', $asset['sha256'])
+        ) {
+            throw new RuntimeException('Host bootstrap asset fields are invalid.');
+        }
+
+        $assetUrl = parse_url($asset['url']);
+
+        if (
+            ! is_array($assetUrl)
+            || ($assetUrl['scheme'] ?? null) !== 'https'
+            || ($assetUrl['host'] ?? null) !== 'github.com'
+            || isset($assetUrl['user'])
+            || isset($assetUrl['pass'])
+            || isset($assetUrl['query'])
+            || isset($assetUrl['fragment'])
+        ) {
+            throw new RuntimeException('Host bootstrap asset URL must be a credential-free HTTPS GitHub URL.');
         }
     }
 
