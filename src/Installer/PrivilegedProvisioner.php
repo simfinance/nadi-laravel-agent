@@ -153,7 +153,6 @@ class PrivilegedProvisioner
         array $applicationManifest,
         array $applicationTargets,
         array $runtimeIdentities,
-        array $centralSourceIps,
         callable $enrollmentTokenProvider
     ): array {
         $this->assertAvailable();
@@ -169,10 +168,6 @@ class PrivilegedProvisioner
             || $signature === ''
         ) {
             throw new RuntimeException('Verified signed release material is incomplete.');
-        }
-
-        if ($centralSourceIps !== []) {
-            $this->assertCentralSourceIps($centralSourceIps);
         }
 
         $manifestApplications = $applicationManifest['applications'] ?? null;
@@ -336,7 +331,6 @@ class PrivilegedProvisioner
                 'operation' => 'install_agent',
                 'release' => $releasePayload,
                 'applications' => $applicationRequests,
-                'central_source_ips' => $centralSourceIps,
             ]);
 
             $freshInstall = $installed['phase'] === 'installed'
@@ -790,27 +784,6 @@ class PrivilegedProvisioner
         }
 
         return $response;
-    }
-
-    private function assertCentralSourceIps(array $addresses): void
-    {
-        if (! array_is_list($addresses) || count($addresses) < 1 || count($addresses) > 16) {
-            throw new RuntimeException('One to sixteen infrastructure-verified Central source IP addresses are required.');
-        }
-
-        $seen = [];
-
-        foreach ($addresses as $address) {
-            if (
-                ! is_string($address)
-                || filter_var($address, FILTER_VALIDATE_IP) === false
-                || isset($seen[$address])
-            ) {
-                throw new RuntimeException('Central source-IP allowlist must contain unique exact IPv4 or IPv6 addresses.');
-            }
-
-            $seen[$address] = true;
-        }
     }
 
     private function invokeOperation(array $request): array
