@@ -46,7 +46,7 @@ class QueueWorkerInspector
 
         $processIds = array_values(array_filter(
             $processEntries,
-            static fn (string $entry): bool => ctype_digit($entry)
+            static fn (string $entry): bool => preg_match('/^\\d+$/D', $entry) === 1
         ));
 
         if (count($processIds) > self::MAXIMUM_PROCESSES) {
@@ -64,7 +64,6 @@ class QueueWorkerInspector
         }
 
         $heartbeatDirectory = storage_path('framework/cache/nadi/queue-heartbeats');
-        $heartbeats = $this->readHeartbeats($heartbeatDirectory);
         $now = time();
 
         $fresh = 0;
@@ -74,7 +73,7 @@ class QueueWorkerInspector
         $latestAge = null;
 
         foreach ($workers as $processId => $worker) {
-            $heartbeat = $heartbeats[$processId] ?? null;
+            $heartbeat = $this->readHeartbeat($heartbeatDirectory, (string) $processId);
 
             if ($heartbeat === null) {
                 $missing++;
@@ -231,10 +230,10 @@ class QueueWorkerInspector
         return $matches[1];
     }
 
-    private function readHeartbeats(string $directory): array
+    private function readHeartbeat(string $directory, string $processId): ?array
     {
         if (! is_dir($directory) || is_link($directory) || ! is_readable($directory)) {
-            return [];
+            return null;
         }
 
         $storageRoot = realpath(storage_path());
@@ -248,67 +247,51 @@ class QueueWorkerInspector
                 rtrim($storageRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
             )
         ) {
-            return [];
+            return null;
         }
 
-        $files = @scandir($heartbeatRoot);
+        $path = $heartbeatRoot . DIRECTORY_SEPARATOR . $processId . '.json';
+        clearstatcache(true, $path);
+        $metadata = @lstat($path);
 
-        if (! is_array($files)) {
-            return [];
+        if (
+            ! is_array($metadata)
+            || (($metadata['mode'] & 0170000) !== 0100000)
+            || $metadata['size'] < 2
+            || $metadata['size'] > self::MAXIMUM_HEARTBEAT_FILE_BYTES
+        ) {
+            return null;
         }
 
-        $heartbeats = [];
+        $contents = @file_get_contents($path);
 
-        foreach ($files as $file) {
-            if (! preg_match('/^(\d+)\.json$/', $file, $matches)) {
-                continue;
-            }
-
-            $path = $heartbeatRoot . DIRECTORY_SEPARATOR . $file;
-            clearstatcache(true, $path);
-            $metadata = @lstat($path);
-
-            if (
-                ! is_array($metadata)
-                || (($metadata['mode'] & 0170000) !== 0100000)
-                || $metadata['size'] < 2
-                || $metadata['size'] > self::MAXIMUM_HEARTBEAT_FILE_BYTES
-            ) {
-                continue;
-            }
-
-            $contents = @file_get_contents($path);
-
-            if (! is_string($contents)) {
-                continue;
-            }
-
-            try {
-                $payload = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
-            } catch (Throwable) {
-                continue;
-            }
-
-            if (
-                ! is_array($payload)
-                || ($payload['pid'] ?? null) !== (int) $matches[1]
-                || ! is_string($payload['heartbeat_at'] ?? null)
-            ) {
-                continue;
-            }
-
-            try {
-                $timestamp = (new DateTimeImmutable($payload['heartbeat_at']))->getTimestamp();
-            } catch (Throwable) {
-                continue;
-            }
-
-            $heartbeats[$matches[1]] = [
-                'timestamp' => $timestamp,
-            ];
+        if (! is_string($contents)) {
+            return null;
         }
 
-        return $heartbeats;
+        try {
+            $payload = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (
+            ! is_array($payload)
+            || ($payload['pid'] ?? null) !== (int) $processId
+            || ! is_string($payload['heartbeat_at'] ?? null)
+        ) {
+            return null;
+        }
+
+        try {
+            $timestamp = (new DateTimeImmutable($payload['heartbeat_at']))->getTimestamp();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return [
+            'timestamp' => $timestamp,
+        ];
     }
 
     private function sleepSeconds(array $arguments): int
@@ -330,7 +313,7 @@ class QueueWorkerInspector
 
     private function validSleepSeconds(string $value): int
     {
-        if (! ctype_digit($value)) {
+        if (preg_match('/^\\d+$/D', $value) !== 1) {
             return 3;
         }
 
