@@ -1,6 +1,6 @@
 # Privileged Provisioning Boundary
 
-Status: Three-operation protocol accepted. Helper acquisition is governed by [ADR-0004](../adr/ADR-0004-artisan-managed-signed-helper-bootstrap.md): Artisan uses a fixed, infrastructure-managed root bootstrap executable to install the exact signed helper package through the trusted NADI APT repository. Implementation and release validation are pending.
+Status: Three-operation protocol implemented in the current Agent/Bridge integration. First-install trust bootstrap is governed by [ADR-0005](../adr/ADR-0005-fully-artisan-managed-first-install-bootstrap.md): Artisan downloads and verifies the signed host-bootstrap bundle, installs the verified bootstrap executable at its fixed root-owned path, and invokes it to install the APT trust configuration and exact helper package. Clean-VM acceptance and complete release publication remain pending.
 
 ## Security boundary
 
@@ -14,7 +14,7 @@ System provisioning is performed only by a separately installed, root-owned help
 /usr/libexec/nadi/nadi-provision
 ```
 
-The helper is distributed as a signed, architecture-specific Debian package containing only the helper executable at the fixed path. Infrastructure provisions the root-owned NADI APT source, dedicated archive keyring, and fixed bootstrap executable at `/usr/libexec/nadi/nadi-apt-bootstrap`. The bootstrap executable embeds the pinned raw Ed25519 release-verification public key, independently verifies the signed Central release manifest, isolates APT to the NADI source/list/cache, derives the exact helper package version before invoking fixed APT argument vectors, and verifies the installed helper bytes against the signed artifact SHA-256. Artisan must never invoke apt-get or dpkg directly through sudo, or execute package-local files as root. Composer scripts must never perform privileged provisioning.
+The helper is distributed as a signed, architecture-specific Debian package containing only the helper executable at the fixed path. During the explicit Artisan installation transaction, the Bridge obtains the architecture-specific bootstrap executable, archive public keyring, and APT source definition from the signed host-bootstrap bundle. It verifies the OpenPGP checksum signature and pinned signer fingerprint before trusting those assets. The bootstrap executable is copied to `/usr/libexec/nadi/nadi-apt-bootstrap` and independently verifies the signed Central manifest, bundle digests, source definition, and keyring. It installs the root-owned APT source and keyring, isolates APT to the NADI source/list/cache, derives the exact helper package version from the signed manifest, and verifies the installed helper bytes. Artisan must never invoke apt-get or dpkg directly through sudo, or execute package-local files as root. Composer scripts must never perform privileged provisioning.
 
 The only supported Artisan caller is the application deployment user. Do not run Composer or `php artisan nadi:install` as root: Laravel bootstrap, service providers, and package code execute before the command handler can perform its preflight.
 
@@ -31,7 +31,7 @@ A host administrator may instead choose a restricted sudoers policy for a deploy
 
 The sudoers file must be root-owned, mode `0440`, and validated with `visudo -cf`. Do not grant direct APT/dpkg execution, a wildcard, shell, general root command, or arbitrary helper argument. These restricted entries are an alternative host policy, not a prerequisite for an account that already has normal sudo rights. The package must reject UID 0 before downloading a release or invoking the helper.
 
-This interactive authorization change does not install the infrastructure-managed root bootstrap, APT source, or archive keyring. Those trust anchors remain a separate outstanding first-install dependency and must not be treated as automatically provisioned by this change.
+The explicit Artisan transaction establishes these trust components from the authenticated host-bootstrap bundle after requesting ordinary host-approved sudo authorization. No preinstalled NADI APT source, archive keyring, bootstrap executable, Ansible run, or NADI-specific sudoers entry is a customer installation prerequisite.
 
 The helper must be owned by root, must not be writable by group or other users, and must not resolve through a symbolic link. The sudoers policy must authorize only this exact helper invocation, without a shell, wildcard command, or arbitrary executable argument.
 
@@ -135,13 +135,13 @@ The accepted lifecycle exposes separate fixed `install_agent`, `enroll_agent`, a
 
 The Go Agent credential producer, root-owned Unix-socket broker, per-application destination mapping, and Bridge-side credential authorization source are implemented on the feature branches. The helper's enrollment operation installs the broker mapping only after Central registration is confirmed. The helper and Bridge must never solve credential transfer by reading or parsing `state.json`, exposing credentials in process output, writing credentials into command-line arguments, or placing credentials in environment variables.
 
-The remaining release-blocking work is to finish installer-managed Bridge identity configuration (`application_id`, `application_key`, credential path, and activation-state path) without silently editing client application configuration, then verify the complete producer-to-Bridge flow in root/non-root and end-to-end tests.
+The remaining release-blocking work is clean supported-VM acceptance of the complete Composer/Artisan bootstrap, provisioning, enrollment, activation acknowledgement, and Bridge credential-identity flow. Existing unit/CI coverage is not a substitute for that end-to-end acceptance.
 
 ## Fail-closed requirements
 
-Until the signed NADI APT repository, root-owned isolated APT source/keyring, root-owned APT bootstrap executable with its embedded release trust key, exact bootstrap/helper sudoers policy, Artisan bootstrap adapter, helper implementation and protocol tests, independent runtime identity verification, enrollment handoff, rollback, and post-install verification are implemented and tested:
+The installer remains fail-closed if any signed manifest, host-bootstrap signature/fingerprint, bundle digest, source definition, root-owned executable, APT metadata, exact helper package identity/version, independent runtime identity, enrollment handoff, rollback, or post-install verification check fails:
 
-- `php artisan nadi:install` verifies and stages the signed Agent release, then fails closed if the isolated APT source/keyring, bootstrap executable, embedded release trust key, exact sudo authorization, signed helper package, installed package identity/version, or root-owned helper validation fails.
+- `php artisan nadi:install` stops before Agent provisioning or enrollment if bootstrap verification, privileged installation, APT isolation, exact helper package verification, or root-owned helper validation fails.
 - No fallback to direct `dpkg`, shell commands, arbitrary package names, or alternate helper paths is permitted.
 - No Agent enrollment is submitted.
 - No systemd service is enabled or started.
