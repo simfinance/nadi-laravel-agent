@@ -2,6 +2,7 @@
 
 namespace Nadi\LaravelAgent\Tests\Unit;
 
+use Illuminate\Support\Facades\App;
 use Nadi\LaravelAgent\Http\Controllers\BridgeController;
 use Orchestra\Testbench\TestCase;
 
