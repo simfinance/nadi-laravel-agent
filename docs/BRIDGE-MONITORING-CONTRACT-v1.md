@@ -124,7 +124,7 @@ Implemented behavior:
 - This process matching is independent of whether Supervisor or systemd owns the worker. It counts only processes visible to the PHP runtime user; restricted `/proc` visibility can therefore limit the result.
 - Laravel's queue `Looping` event writes a minimal PID/timestamp heartbeat under `storage/framework/cache/nadi/queue-heartbeats`, only while the queue capability has a valid Activation Grant. Writes are throttled to once per 15 seconds per worker and do not interrupt job execution if storage is unavailable.
 - Heartbeat freshness defaults to 180 seconds and expands to twice the worker's configured `--sleep` plus 30 seconds when that is larger.
-- The `sync` and `null` queue drivers are explicitly `unsupported`; no detected worker for an asynchronous driver is `unknown`, not proof that configured workers are down.
+- The `sync` and `null` queue drivers return HTTP 501 with `queue_driver_unsupported`; the Agent records the capability as unsupported and does not forward queue telemetry. No detected worker for an asynchronous driver is `unknown`, not proof that configured workers are down.
 - Process-inspection failure returns HTTP 503. Queue depth and configured worker counts remain out of scope.
 
 ## 5. Scheduler data object (proposed)
@@ -199,11 +199,11 @@ Before marking a capability supported:
 
 ## 9. Remaining validation and contract decisions
 
-1. Decide whether custom metrics and aggregated exception counters should be added in a later contract revision; the implemented baseline above is intentionally fixed and bounded.
-2. Validate process visibility and worker matching on the supported host image/process-manager matrix (Supervisor, systemd, containers).
-3. Validate the 180-second default heartbeat freshness threshold and the worker-sleep-derived extension on the pilot.
-4. Set scheduler heartbeat freshness threshold and define its writer mechanism without creating customer cron configuration.
-5. Decide whether queue depth is in scope for v1; it is intentionally excluded here.
-6. Confirm status vocabulary and whether status belongs inside each data object or only in the Agent endpoint result.
+1. Decide whether custom metrics and aggregated exception counters should be added in a later contract revision; the implemented application-metrics baseline is intentionally fixed and bounded.
+2. Validate process visibility and worker matching on the pilot host image and its Supervisor/systemd/container process-manager configuration.
+3. Validate the 180-second default heartbeat freshness threshold and worker-sleep-derived extension on the pilot.
+4. Define and validate the scheduler heartbeat writer and freshness threshold without creating customer cron configuration.
+5. Decide whether queue depth is in scope for a later revision; it is intentionally excluded from the current implementation.
+6. Confirm whether the current data-level status vocabulary is sufficient for Central dashboards.
 
 Application metrics and the initial Queue Monitoring baseline are implemented as described in sections 3 and 4. Queue process visibility and heartbeat behavior still require pilot validation. Scheduler retains HTTP 501 until its Laravel heartbeat/event source is implemented and validated.
