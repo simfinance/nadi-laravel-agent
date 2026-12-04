@@ -64,7 +64,8 @@ class Preflight
 
         preg_match('/^ID=(?:"([^"]+)"|([^\s]+))$/m', $contents, $idMatch);
 
-        $id = strtolower((string) ($idMatch[1] ?? $idMatch[2] ?? ''));
+        $idValue = ($idMatch[1] ?? '') !== '' ? $idMatch[1] : ($idMatch[2] ?? '');
+        $id = strtolower((string) $idValue);
 
         return in_array($id, ['ubuntu', 'debian'], true);
     }
