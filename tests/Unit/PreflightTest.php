@@ -77,12 +77,12 @@ class PreflightTest extends TestCase
     public function test_it_detects_ubuntu_os_id_without_consuming_the_following_id_like_line(): void
     {
         $preflight = new Preflight();
-        $method = new \\ReflectionMethod($preflight, 'isSupportedOs');
+        $method = new \ReflectionMethod($preflight, 'isSupportedOs');
         $method->setAccessible(true);
 
         self::assertTrue($method->invoke(
             $preflight,
-            "PRETTY_NAME=\\"Ubuntu 26.04 LTS\\"\\nID=ubuntu\\nID_LIKE=debian\\n"
+            "PRETTY_NAME=\"Ubuntu 26.04 LTS\"\nID=ubuntu\nID_LIKE=debian\n"
         ));
     }
 
