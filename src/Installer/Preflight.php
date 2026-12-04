@@ -54,9 +54,9 @@ class Preflight
     }
 
 
-    private function isSupportedOs(): bool
+    private function isSupportedOs(?string $contents = null): bool
     {
-        $contents = @file_get_contents('/etc/os-release');
+        $contents ??= @file_get_contents('/etc/os-release');
 
         if (! is_string($contents) || $contents === '') {
             return false;
