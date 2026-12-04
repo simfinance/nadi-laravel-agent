@@ -3,6 +3,10 @@
 return [
     'central_url' => 'https://nadi.pesantrenalirsyad.org',
 
+    'central_source_ips' => [
+        '172.16.222.55',
+    ],
+
     'release_manifest_url' => 'https://nadi.pesantrenalirsyad.org/api/v1/nadi/releases/manifest',
 
     'release_key_id' => 'nadi-agent-release-2026-01',
