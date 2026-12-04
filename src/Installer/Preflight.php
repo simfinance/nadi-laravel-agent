@@ -62,9 +62,11 @@ class Preflight
             return false;
         }
 
-        preg_match('/^ID=(?:"([^"]+)"|([^\\s]+))$/m', $contents, $idMatch);
+        if (! preg_match('/^[ \\t]*ID[ \\t]*=[ \\t]*(.*?)[ \\t]*$/mi', $contents, $idMatch)) {
+            return false;
+        }
 
-        $id = strtolower((string) ($idMatch[1] ?? $idMatch[2] ?? ''));
+        $id = strtolower(trim((string) ($idMatch[1] ?? ''), " \\t\\n\\r\\0\\x0B\\\"'"));
 
         return in_array($id, ['ubuntu', 'debian'], true);
     }
