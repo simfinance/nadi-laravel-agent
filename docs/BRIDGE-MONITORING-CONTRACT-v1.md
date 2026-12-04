@@ -162,19 +162,27 @@ Implemented behavior:
 - The Bridge does not create, inspect, or edit cron entries and does not start, stop, or modify scheduler processes.
 - Heartbeat storage errors are isolated from scheduler execution; process-level permission and storage issues remain visible as missing/stale evidence rather than fabricated health.
 
-## 6. Status vocabulary (proposed)
+## 6. Status vocabulary and transport semantics (v1)
 
-The current Agent transport distinguishes available, unsupported, unavailable, and degraded (database-specific handling). The following data-level vocabulary is proposed for queue and scheduler and requires agreement:
+The contract distinguishes the HTTP/Agent endpoint result from the status inside a successful Bridge data object:
+
+- HTTP 2xx with `success: true` means the Bridge request was collected successfully. The Agent records the endpoint result as `available`; this does not assert that the monitored subsystem itself is healthy.
+- HTTP 501 with `success: false` means the capability or configured driver is unsupported. The Agent records `unsupported` and does not forward a data record for that endpoint.
+- HTTP 503 with `success: false` means the Bridge could not safely inspect the source. The Agent records `unavailable` and does not forward a data record for that endpoint.
+- The `data.status` field describes the monitored subsystem and is interpreted by Central independently of the HTTP result.
+
+The v1 data-level vocabulary is:
 
 | Status | Meaning |
 |---|---|
 | `available` | Required evidence is present and fresh |
-| `degraded` | Partial evidence exists or one monitored component is unhealthy |
-| `unavailable` | Source could not be queried or required evidence is stale |
-| `unsupported` | Runtime/driver cannot be safely inspected |
-| `unknown` | Collector cannot establish a reliable state |
+| `degraded` | Evidence exists, but at least one observed component is unhealthy or stale |
+| `unavailable` | The latest known subsystem evidence is stale or unusable |
+| `unknown` | The collector cannot establish a reliable subsystem state |
 
-Do not use `healthy` or `running` unless evidence supports that exact claim.
+For Queue, `unsupported` is represented by the HTTP 501 endpoint result, not a successful data object. A successful Queue response with `data.status = unknown` is still a valid observation and is forwarded so Central can show that state rather than retaining an older status. Scheduler similarly forwards a successful `unknown` observation when no scheduler invocation has yet been observed.
+
+Central excludes `unknown` observations from the availability denominator. Other recognized data-level states remain observations; only `available` contributes to the successful count. Do not use `healthy` or `running` unless evidence supports that exact claim.
 
 ## 7. Limits and privacy
 
@@ -200,11 +208,11 @@ Before marking a capability supported:
 
 ## 9. Remaining validation and contract decisions
 
-1. Decide whether custom metrics and aggregated exception counters should be added in a later contract revision; the implemented application-metrics baseline is intentionally fixed and bounded.
+1. Custom metrics and aggregated exception counters are deferred beyond v1. Revisit only with an explicit registration schema, per-application allowlist, strict label/cardinality and payload bounds, redaction rules, and retention policy.
 2. Validate process visibility and worker matching on the pilot host image and its Supervisor/systemd/container process-manager configuration.
 3. Validate the 180-second default heartbeat freshness threshold and worker-sleep-derived extension on the pilot.
 4. Validate scheduler command-event coverage for the pilot's actual `schedule:run` or `schedule:work` invocation pattern and the 180-second freshness threshold.
-5. Decide whether queue depth is in scope for a later revision; it is intentionally excluded from the current implementation.
-6. Confirm whether the current data-level status vocabulary is sufficient for Central dashboards.
+5. Queue depth is deferred beyond v1. Queue backends expose different semantics and inspection costs; do not infer or query queue contents in this contract.
+6. The v1 distinction between HTTP/Agent endpoint status and Bridge data-level subsystem status is finalized in section 6. Central dashboard availability excludes unknown observations from its denominator.
 
-Application metrics, Queue Monitoring, and Scheduler Monitoring baselines are implemented as described in sections 3, 4, and 5. Queue process visibility, queue heartbeat, scheduler command-event coverage, and freshness thresholds still require pilot VM validation.
+Application metrics, Queue Monitoring, and Scheduler Monitoring baselines are implemented as described in sections 3, 4, and 5. Bridge CI now covers fixture-worker fresh/stale heartbeat, fail-closed procfs access, scheduler failure/staleness/event filtering, and endpoint Activation Grant gates. Actual Supervisor/systemd/Horizon process visibility, the pilot scheduler invocation pattern, and freshness thresholds still require pilot VM validation.
