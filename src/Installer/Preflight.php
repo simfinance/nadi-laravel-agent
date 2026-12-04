@@ -62,7 +62,7 @@ class Preflight
             return false;
         }
 
-        preg_match('/^ID=(?:"([^"]+)"|([^\\s]+))$/m', $contents, $idMatch);
+        preg_match('/^ID=(?:"([^"]+)"|([^\s]+))$/m', $contents, $idMatch);
 
         $id = strtolower((string) ($idMatch[1] ?? $idMatch[2] ?? ''));
 
