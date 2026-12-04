@@ -47,8 +47,6 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        $centralSourceIps = [];
-
         foreach ($result['checks'] as $name => $passed) {
             $this->line(sprintf(
                 '%s %s',
@@ -126,7 +124,7 @@ class InstallCommand extends Command
                 $applicationManifest,
                 $applicationTargets,
                 $result['php_fpm_identities'],
-                [],
+                config('nadi-agent.central_source_ips', []),
                 fn (): string => (string) $this->secret('Enter the one-time NADI enrollment token')
             );
         } catch (Throwable $exception) {
