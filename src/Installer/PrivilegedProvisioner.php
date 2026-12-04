@@ -323,11 +323,11 @@ class PrivilegedProvisioner
         $enrollmentToken = null;
         $enrollmentPayload = null;
 
+        $this->assertCentralSourceIps($centralSourceIps);
+
         try {
             $this->bootstrapHelper($signedRelease, $hostBootstrapBundle);
             $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
-
-            $this->assertCentralSourceIps($centralSourceIps);
 
             $installed = $this->invokeOperation([
                 'protocol_version' => 1,
