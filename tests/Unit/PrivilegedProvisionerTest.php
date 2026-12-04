@@ -438,11 +438,11 @@ class PrivilegedProvisionerTest extends TestCase
             'message' => 'Invalid install phase.',
         ], JSON_THROW_ON_ERROR));
     }
+
     private function trustedSudoPath(PrivilegedProvisioner $provisioner): string
     {
         $method = new \\ReflectionMethod($provisioner, 'trustedSudoPath');
 
         return $method->invoke($provisioner);
     }
-
 }
