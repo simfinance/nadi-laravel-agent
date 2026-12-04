@@ -10,6 +10,13 @@ class QueueWorkerInspector
 {
     private const PROC_ROOT = '/proc';
 
+    private string $procRoot;
+
+    public function __construct(?string $procRoot = null)
+    {
+        $this->procRoot = $procRoot ?? self::PROC_ROOT;
+    }
+
     private const MAXIMUM_PROCESSES = 4096;
 
     private const MAXIMUM_COMMAND_LINE_BYTES = 4096;
@@ -31,14 +38,14 @@ class QueueWorkerInspector
 
         if (
             ! is_string($applicationPath)
-            || ! is_dir(self::PROC_ROOT)
-            || ! is_readable(self::PROC_ROOT)
-            || @file_get_contents(self::PROC_ROOT . '/self/cmdline') === false
+            || ! is_dir($this->procRoot)
+            || ! is_readable($this->procRoot)
+            || $this->readProcFile($this->procRoot . '/self/cmdline') === false
         ) {
             throw new RuntimeException('Queue process inspection is unavailable.');
         }
 
-        $processEntries = @scandir(self::PROC_ROOT);
+        $processEntries = @scandir($this->procRoot);
 
         if (! is_array($processEntries)) {
             throw new RuntimeException('Queue process inspection is unavailable.');
@@ -145,9 +152,14 @@ class QueueWorkerInspector
         ];
     }
 
+    protected function readProcFile(string $path): string|false
+    {
+        return @file_get_contents($path);
+    }
+
     private function inspectProcess(string $processId, string $applicationPath): ?array
     {
-        $processPath = self::PROC_ROOT . DIRECTORY_SEPARATOR . $processId;
+        $processPath = $this->procRoot . DIRECTORY_SEPARATOR . $processId;
         $commandLinePath = $processPath . DIRECTORY_SEPARATOR . 'cmdline';
         $commandLine = @file_get_contents(
             $commandLinePath,
