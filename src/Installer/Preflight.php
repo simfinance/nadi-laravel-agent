@@ -66,7 +66,7 @@ class Preflight
             return false;
         }
 
-        $id = strtolower(trim((string) ($idMatch[1] ?? ''), " \\t\\n\\r\\0\\x0B\\\"'"));
+        $id = strtolower(trim((string) ($idMatch[1] ?? ''), " \t\n\r\0\x0B\"'"));
 
         return in_array($id, ['ubuntu', 'debian'], true);
     }
