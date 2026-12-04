@@ -1105,4 +1105,5 @@ class PrivilegedProvisioner
         throw new RuntimeException(
             $label . ' executable symlink chain exceeds the allowed depth.'
         );
-    }}
+    }
+}
