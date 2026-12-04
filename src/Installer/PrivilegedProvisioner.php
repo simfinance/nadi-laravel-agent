@@ -1016,66 +1016,93 @@ class PrivilegedProvisioner
 
     private function assertTrustedExecutable(string $path, string $label): void
     {
-        clearstatcache(true, $path);
+        $currentPath = $path;
+        $maximumSymlinkDepth = 8;
+        $visitedPaths = [];
 
-        if (! file_exists($path) && ! is_link($path)) {
-            throw new RuntimeException(
-                $label . ' is not installed or does not meet the root-owned executable policy. Verify the infrastructure-managed NADI bootstrap executable, sudo, and exact non-interactive sudo authorization before running php artisan nadi:install.'
-            );
-        }
-
-        $segments = array_values(array_filter(
-            explode(DIRECTORY_SEPARATOR, dirname($path)),
-            static fn (string $segment): bool => $segment !== ''
-        ));
-        $currentPath = DIRECTORY_SEPARATOR;
-
-        foreach ($segments as $segment) {
-            $currentPath = rtrim($currentPath, DIRECTORY_SEPARATOR)
-                . DIRECTORY_SEPARATOR
-                . $segment;
+        for ($depth = 0; $depth <= $maximumSymlinkDepth; $depth++) {
             clearstatcache(true, $currentPath);
 
-            if (! file_exists($currentPath) && ! is_link($currentPath)) {
+            if (isset($visitedPaths[$currentPath])) {
                 throw new RuntimeException(
-                    $label . ' parent directory does not meet the root-owned directory policy.'
+                    $label . ' executable symlink chain contains a cycle.'
                 );
             }
 
-            $directoryMetadata = lstat($currentPath);
+            $visitedPaths[$currentPath] = true;
+
+            $segments = array_values(array_filter(
+                explode(DIRECTORY_SEPARATOR, dirname($currentPath)),
+                static fn (string $segment): bool => $segment !== ''
+            ));
+            $directoryPath = DIRECTORY_SEPARATOR;
+
+            foreach ($segments as $segment) {
+                $directoryPath = rtrim($directoryPath, DIRECTORY_SEPARATOR)
+                    . DIRECTORY_SEPARATOR
+                    . $segment;
+                clearstatcache(true, $directoryPath);
+
+                $directoryMetadata = lstat($directoryPath);
+
+                if (
+                    ! is_array($directoryMetadata)
+                    || (($directoryMetadata['mode'] & 0170000) !== 0040000)
+                    || is_link($directoryPath)
+                    || $directoryMetadata['uid'] !== 0
+                    || (($directoryMetadata['mode'] & 0022) !== 0)
+                ) {
+                    throw new RuntimeException(
+                        $label . ' parent directory does not meet the root-owned directory policy.'
+                    );
+                }
+            }
+
+            $metadata = lstat($currentPath);
+
+            if (! is_array($metadata)) {
+                throw new RuntimeException(
+                    $label . ' is missing or does not meet the root-owned executable policy.'
+                );
+            }
+
+            $fileType = $metadata['mode'] & 0170000;
+
+            if ($fileType === 0120000) {
+                $linkTarget = readlink($currentPath);
+
+                if (
+                    $metadata['uid'] !== 0
+                    || ! is_string($linkTarget)
+                    || $linkTarget === ''
+                    || $linkTarget[0] !== DIRECTORY_SEPARATOR
+                    || $depth === $maximumSymlinkDepth
+                ) {
+                    throw new RuntimeException(
+                        $label . ' executable symlink does not meet the root-owned symlink policy.'
+                    );
+                }
+
+                $currentPath = $linkTarget;
+
+                continue;
+            }
 
             if (
-                ! is_array($directoryMetadata)
-                || (($directoryMetadata['mode'] & 0170000) !== 0040000)
-                || is_link($currentPath)
-                || $directoryMetadata['uid'] !== 0
-                || (($directoryMetadata['mode'] & 0022) !== 0)
+                $fileType !== 0100000
+                || $metadata['uid'] !== 0
+                || (($metadata['mode'] & 0022) !== 0)
+                || (($metadata['mode'] & 0100) !== 0100)
             ) {
                 throw new RuntimeException(
-                    $label . ' parent directory does not meet the root-owned directory policy.'
+                    $label . ' is missing or does not meet the root-owned executable policy.'
                 );
             }
+
+            return;
         }
 
-        if (! file_exists($path) && ! is_link($path)) {
-            throw new RuntimeException(
-                $label . ' is missing or does not meet the root-owned executable policy.'
-            );
-        }
-
-        $metadata = lstat($path);
-
-        if (
-            ! is_array($metadata)
-            || (($metadata['mode'] & 0170000) !== 0100000)
-            || is_link($path)
-            || $metadata['uid'] !== 0
-            || (($metadata['mode'] & 0022) !== 0)
-            || (($metadata['mode'] & 0100) !== 0100)
-        ) {
-            throw new RuntimeException(
-                $label . ' is missing or does not meet the root-owned executable policy.'
-            );
-        }
-    }
-}
+        throw new RuntimeException(
+            $label . ' executable symlink chain exceeds the allowed depth.'
+        );
+    }}
