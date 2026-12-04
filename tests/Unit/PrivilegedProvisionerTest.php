@@ -441,7 +441,7 @@ class PrivilegedProvisionerTest extends TestCase
 
     private function trustedSudoPath(PrivilegedProvisioner $provisioner): string
     {
-        $method = new \\ReflectionMethod($provisioner, 'trustedSudoPath');
+        $method = new \ReflectionMethod($provisioner, 'trustedSudoPath');
 
         return $method->invoke($provisioner);
     }
