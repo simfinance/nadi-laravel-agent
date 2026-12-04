@@ -40,7 +40,7 @@ class PrivilegedProvisioner
     public function assertAvailable(): void
     {
         $this->assertDeploymentUser();
-        $this->assertTrustedExecutable($this->sudoPath, 'sudo');
+        $this->trustedSudoPath();
     }
 
     private function assertDeploymentUser(): void
@@ -70,7 +70,7 @@ class PrivilegedProvisioner
         $this->assertDeploymentUser();
 
         $command = [
-            $this->sudoPath,
+            $this->trustedSudoPath(),
         ];
 
         if (! $interactive) {
@@ -125,7 +125,7 @@ class PrivilegedProvisioner
         $this->assertDeploymentUser();
 
         return [
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             $this->helperPath,
@@ -138,7 +138,7 @@ class PrivilegedProvisioner
         $this->assertDeploymentUser();
 
         return [
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             $this->bootstrapPath,
@@ -323,11 +323,11 @@ class PrivilegedProvisioner
         $enrollmentToken = null;
         $enrollmentPayload = null;
 
+        $this->assertCentralSourceIps($centralSourceIps);
+
         try {
             $this->bootstrapHelper($signedRelease, $hostBootstrapBundle);
             $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
-
-            $this->assertCentralSourceIps($centralSourceIps);
 
             $installed = $this->invokeOperation([
                 'protocol_version' => 1,
@@ -536,7 +536,7 @@ class PrivilegedProvisioner
         );
 
         $process = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             $bootstrapPath,
@@ -598,7 +598,7 @@ class PrivilegedProvisioner
         string $expectedSha256
     ): void {
         $parentMetadata = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             '/usr/bin/stat',
@@ -618,7 +618,7 @@ class PrivilegedProvisioner
         }
 
         $directoryMetadata = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             '/usr/bin/stat',
@@ -632,7 +632,7 @@ class PrivilegedProvisioner
 
         if (! $directoryMetadata->isSuccessful()) {
             $createDirectory = new Process([
-                $this->sudoPath,
+                $this->trustedSudoPath(),
                 '-n',
                 '--',
                 '/usr/bin/mkdir',
@@ -649,7 +649,7 @@ class PrivilegedProvisioner
             }
 
             $directoryMetadata = new Process([
-                $this->sudoPath,
+                $this->trustedSudoPath(),
                 '-n',
                 '--',
                 '/usr/bin/stat',
@@ -686,7 +686,7 @@ class PrivilegedProvisioner
         }
 
         $process = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             '/usr/bin/install',
@@ -708,7 +708,7 @@ class PrivilegedProvisioner
         }
 
         $hashProcess = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             '/usr/bin/sha256sum',
@@ -727,7 +727,7 @@ class PrivilegedProvisioner
         }
 
         $renameProcess = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             '/usr/bin/mv',
@@ -746,7 +746,7 @@ class PrivilegedProvisioner
         $this->assertTrustedExecutable($destinationPath, 'NADI APT bootstrap');
 
         $installedDigestProcess = new Process([
-            $this->sudoPath,
+            $this->trustedSudoPath(),
             '-n',
             '--',
             '/usr/bin/sha256sum',
@@ -1013,6 +1013,87 @@ class PrivilegedProvisioner
 
         return $response;
     }
+
+    private function trustedSudoPath(): string
+        {
+            $path = $this->sudoPath;
+    
+            for ($attempt = 0; $attempt < 8; $attempt++) {
+                clearstatcache(true, $path);
+    
+                $metadata = lstat($path);
+    
+                if (! is_array($metadata) || $metadata['uid'] !== 0) {
+                    throw new RuntimeException('sudo must resolve through a root-owned executable path.');
+                }
+    
+                if (($metadata['mode'] & 0170000) !== 0120000) {
+                    $this->assertTrustedExecutable($path, 'sudo');
+    
+                    return $path;
+                }
+    
+                $parentDirectory = dirname($path);
+                $resolvedParent = realpath($parentDirectory);
+    
+                if ($resolvedParent === false || $resolvedParent !== $parentDirectory) {
+                    throw new RuntimeException('sudo symlink parent directory must be a canonical trusted path.');
+                }
+    
+                $this->assertTrustedDirectoryPath($parentDirectory, 'sudo');
+    
+                $target = readlink($path);
+    
+                if (! is_string($target) || $target === '') {
+                    throw new RuntimeException('Unable to resolve the trusted sudo symlink.');
+                }
+    
+                $path = str_starts_with($target, DIRECTORY_SEPARATOR)
+                    ? $target
+                    : $parentDirectory . DIRECTORY_SEPARATOR . $target;
+    
+                $resolvedTargetParent = realpath(dirname($path));
+    
+                if (
+                    $resolvedTargetParent === false
+                    || $resolvedTargetParent !== dirname($path)
+                ) {
+                    throw new RuntimeException('sudo symlink target must use a canonical trusted directory.');
+                }
+            }
+    
+            throw new RuntimeException('sudo symlink chain exceeds the trusted resolution limit.');
+        }
+
+    private function assertTrustedDirectoryPath(string $path, string $label): void
+        {
+            $segments = array_values(array_filter(
+                explode(DIRECTORY_SEPARATOR, $path),
+                static fn (string $segment): bool => $segment !== ''
+            ));
+            $currentPath = DIRECTORY_SEPARATOR;
+    
+            foreach ($segments as $segment) {
+                $currentPath = rtrim($currentPath, DIRECTORY_SEPARATOR)
+                    . DIRECTORY_SEPARATOR
+                    . $segment;
+                clearstatcache(true, $currentPath);
+    
+                $metadata = lstat($currentPath);
+    
+                if (
+                    ! is_array($metadata)
+                    || (($metadata['mode'] & 0170000) !== 0040000)
+                    || is_link($currentPath)
+                    || $metadata['uid'] !== 0
+                    || (($metadata['mode'] & 0022) !== 0)
+                ) {
+                    throw new RuntimeException(
+                        $label . ' symlink directory chain must contain only root-owned, non-writable directories.'
+                    );
+                }
+            }
+        }
 
     private function assertTrustedExecutable(string $path, string $label): void
     {
