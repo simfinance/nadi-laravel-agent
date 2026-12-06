@@ -1,49 +1,63 @@
 # NADI Laravel Agent Bridge
 
-Private Composer package that integrates a Laravel application with the NADI Agent and NADI Central.
+Private Composer package that integrates a Laravel application with NADI Central and the NADI Agent installed on the same host.
 
 ## Package
 
 - Composer name: `nadi/laravel-agent`
-- Laravel auto-discovery provider: `Nadi\\LaravelAgent\\NadiAgentServiceProvider`
+- Laravel auto-discovery provider: `Nadi\LaravelAgent\NadiAgentServiceProvider`
 - Installer command: `php artisan nadi:install`
-- Supported PHP baseline: PHP 8.2+
-- Bundled Agent targets: Linux AMD64 and Linux ARM64
+- PHP baseline: PHP 8.2+
+- Supported application framework constraints: Laravel 10, 11, 12, and 13
+- Agent targets: Linux AMD64 and ARM64
 
 ## Installation
 
-The package is distributed through the private NADI Composer repository. The deployment environment must be provisioned with the repository endpoint and Composer authentication before running.
+The package is distributed through the private NADI Composer repository. The deployment user's Composer environment must already have the private repository and its authentication configured by the deployment administrator.
 
-For an immutable stable package release:
+From the Laravel application directory, run:
 
 ```bash
 composer require nadi/laravel-agent
 php artisan nadi:install
 ```
 
-For the current release-candidate branch before its Composer version tag is published, explicitly request the branch with its development stability:
+The installer runs as the non-root application deployment user. It performs platform and PHP-FPM preflight, verifies the signed Central release manifest and its embedded Ed25519 trust anchor, downloads and verifies the matching Agent and host-bootstrap artifacts, obtains the narrowly scoped host provisioning authorization, installs the signed APT bootstrap/helper, provisions the Agent, and submits the one-time enrollment token.
 
-```bash
-composer require nadi/laravel-agent:dev-release-candidate/bridge-v0.7.6-rc1@dev
-php artisan nadi:install
-```
+The installer starts the Agent control plane after successful enrollment. Application monitoring remains gated: collectors and telemetry must not start until Central approval and a valid Activation Grant are received and verified.
 
-The explicit `@dev` constraint is limited to this candidate branch. Do not use it as the production installation command; production consumers must use an immutable stable package tag.
+Do not run Artisan as root. Do not upload this repository or its ZIP archive to a customer application server. The Agent and bootstrap binaries are delivered from immutable release assets.
 
-Do not upload this repository or its ZIP archive to a customer application server. Customers install the package through Composer; Agent binaries are delivered as package resources.
+## Host and application requirements
+
+- Linux host using Ubuntu or Debian with systemd and APT.
+- PHP 8.2 or newer with sodium and POSIX extensions.
+- A supported Linux AMD64 or ARM64 architecture.
+- The application must have an HTTPS `APP_URL`.
+- A readable PHP-FPM pool configuration with a verifiable non-root runtime identity.
+- The application deployment user must have the host administrator's exact sudo authorization for the NADI provisioning helper.
+- Private Packagist repository discovery and Composer authentication must be provisioned before `composer require`.
+
+The installer fails closed when preflight, trust verification, artifact verification, or privileged provisioning checks fail. It does not silently modify Nginx, firewall, or network configuration.
+
+## Multi-application hosts
+
+One NADI Agent is installed per server. Additional Laravel applications on the same server are supplied through the package's `nadi-agent.additional_applications` configuration and are enrolled with distinct application identities and PHP-FPM runtime identities. Do not install a second Agent for another application on the same host.
 
 ## Package layout
 
-- `src/`: Laravel Bridge, installer, security verifier, and monitoring code.
+- `src/`: Laravel Bridge, installer, security verifier, and monitoring integration.
 - `config/nadi-agent.php`: package configuration.
-- `routes/api.php`: Bridge API routes.
-- `resources/agent/`: versioned Linux Agent binaries and SHA-256 manifest.
+- `routes/api.php`: private Bridge API routes.
+- `resources/agent/`: embedded public trust anchors and versioned package assets.
 - `tests/`: package tests (excluded from Composer dist).
 - `docs/distribution/`: maintainer-only Private Packagist and release procedures.
 
-## Release safety
+## Release and operational status
 
-The installer intentionally fails closed until the signed release downloader, privileged provisioning adapter, enrollment flow, secure application-credential handoff, and rollback/post-install verification are complete. A successful Composer installation does not mean the Agent installer is production-ready.
+A successful Composer installation only installs the Laravel package. A successful `nadi:install` provisions and enrolls the server Agent; it does not mean an application has been approved or that telemetry is active.
+
+Do not enable monitoring manually. Central approval and a valid, correctly scoped Activation Grant remain mandatory. Release publication and CI validation do not replace end-to-end installation, enrollment, activation-gating, multi-application, update, repair, rollback, and uninstall tests on supported hosts.
 
 Never commit release-signing private keys, activation credentials, enrollment tokens, Agent credentials, or customer secrets to this repository.
 
