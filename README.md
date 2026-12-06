@@ -22,7 +22,7 @@ composer require nadi/laravel-agent
 php artisan nadi:install
 ```
 
-The installer runs as the non-root application deployment user. It performs platform and PHP-FPM preflight, verifies the signed Central release manifest and its embedded Ed25519 trust anchor, downloads and verifies the matching Agent and host-bootstrap artifacts, obtains the narrowly scoped host provisioning authorization, installs the signed APT bootstrap/helper, provisions the Agent, and submits the one-time enrollment token.
+The installer runs as the non-root application deployment user. It performs platform and PHP-FPM preflight, verifies the signed Central release manifest and its embedded Ed25519 trust anchor, downloads and verifies the matching Agent and host-bootstrap artifacts, obtains the host-approved sudo authorization interactively when needed, installs the root-owned APT bootstrap and signed helper, provisions the Agent, and submits the one-time enrollment token. No NADI-specific sudoers file or manually preinstalled host bootstrap is required.
 
 The installer starts the Agent control plane after successful enrollment. Application monitoring remains gated: collectors and telemetry must not start until Central approval and a valid Activation Grant are received and verified.
 
@@ -35,7 +35,7 @@ Do not run Artisan as root. Do not upload this repository or its ZIP archive to 
 - A supported Linux AMD64 or ARM64 architecture.
 - The application must have an HTTPS `APP_URL`.
 - A readable PHP-FPM pool configuration with a verifiable non-root runtime identity.
-- The application deployment user must have the host administrator's exact sudo authorization for the NADI provisioning helper.
+- The application deployment user must have ordinary host-approved sudo rights for the installer to perform the required root-owned provisioning. The installer requests authorization through the interactive terminal; no NADI-specific sudoers file is required.
 - Private Packagist repository discovery and Composer authentication must be provisioned before `composer require`.
 
 The installer fails closed when preflight, trust verification, artifact verification, or privileged provisioning checks fail. It does not silently modify Nginx, firewall, or network configuration.
