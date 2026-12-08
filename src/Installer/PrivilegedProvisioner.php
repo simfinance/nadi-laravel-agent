@@ -37,7 +37,7 @@ class PrivilegedProvisioner
         }
 
         if ($this->isRunningAsRoot()) {
-            throw new RuntimeException('Do not run php artisan nadi:install as root. Run it as the application deployment user with the exact NADI helper sudo authorization.');
+            throw new RuntimeException('Do not run php artisan nadi:install as root. Run it as the application deployment user with host-approved sudo access.');
         }
     }
 
@@ -94,7 +94,7 @@ class PrivilegedProvisioner
             $process->run();
         } catch (Throwable $exception) {
             throw new RuntimeException(
-                'Unable to obtain system-provisioning authorization. Run php artisan nadi:install from an interactive terminal using an account authorized by the host administrator. No provisioning or enrollment was attempted.',
+                'Unable to obtain system-provisioning authorization. Run php artisan nadi:install from an interactive terminal using an account with host-approved sudo access. No provisioning or enrollment was attempted.',
                 0,
                 $exception
             );
@@ -299,7 +299,7 @@ class PrivilegedProvisioner
         $this->assertCentralSourceIps($centralSourceIps);
 
         try {
-            $this->bootstrapHelper($signedRelease, $artifactPath);
+            $this->installProvisioningHelper($signedRelease, $artifactPath);
             $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
 
             $installed = $this->invokeOperation([
@@ -382,7 +382,7 @@ class PrivilegedProvisioner
     }
 
 
-    private function bootstrapHelper(
+    private function installProvisioningHelper(
         array $signedRelease,
         string $artifactPath
     ): void
