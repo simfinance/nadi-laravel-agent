@@ -5,7 +5,8 @@ Private Composer package that integrates a Laravel application with NADI Central
 ## Package
 
 - Composer name: `nadi/laravel-agent`
-- Laravel auto-discovery provider: `Nadi\LaravelAgent\NadiAgentServiceProvider`
+- Source repository: private GitHub VCS repository `simfinance/nadi-laravel-agent`
+- Laravel auto-discovery provider: `Nadi\\LaravelAgent\\NadiAgentServiceProvider`
 - Installer command: `php artisan nadi:install`
 - PHP baseline: PHP 8.2+
 - Supported application framework constraints: Laravel 10, 11, 12, and 13
@@ -13,7 +14,7 @@ Private Composer package that integrates a Laravel application with NADI Central
 
 ## Installation
 
-The package is distributed through the private NADI Composer repository. The deployment user's Composer environment must already have the private repository and its authentication configured by the deployment administrator.
+The package is distributed directly from the private GitHub repository through Composer's VCS driver. It does not use Private Packagist or GitHub Packages. Configure the deployment user's GitHub read-only Composer authentication and add the VCS repository to the Laravel application's root `composer.json` once; see `docs/distribution/GITHUB-VCS-SETUP.md`.
 
 From the Laravel application directory, run:
 
@@ -26,7 +27,7 @@ The installer runs as the non-root application deployment user. It performs plat
 
 The installer starts the Agent control plane after successful enrollment. Application monitoring remains gated: collectors and telemetry must not start until Central approval and a valid Activation Grant are received and verified.
 
-Do not run Artisan as root. Do not upload this repository or its ZIP archive to a customer application server. The Agent binary is delivered from an immutable release asset and reused as the provisioning helper during installation.
+Do not run Artisan as root. Do not upload this repository or its ZIP archive to a customer application server. The Agent binary is delivered from an immutable HTTPS release asset described by the signed Central manifest and reused as the provisioning helper during installation.
 
 ## Host and application requirements
 
@@ -36,7 +37,6 @@ Do not run Artisan as root. Do not upload this repository or its ZIP archive to 
 - The application must have an HTTPS `APP_URL`.
 - A readable PHP-FPM pool configuration with a verifiable non-root runtime identity.
 - The application deployment user must have ordinary host-approved sudo rights for the installer to perform the required root-owned provisioning. The installer requests authorization through the interactive terminal; no NADI-specific sudoers file is required.
-- Private Packagist repository discovery and Composer authentication must be provisioned before `composer require`.
 
 The installer fails closed when preflight, trust verification, artifact verification, or privileged provisioning checks fail. It does not silently modify Nginx, firewall, or network configuration.
 
@@ -51,7 +51,7 @@ One NADI Agent is installed per server. Additional Laravel applications on the s
 - `routes/api.php`: private Bridge API routes.
 - `resources/agent/`: embedded public trust anchors and versioned package assets.
 - `tests/`: package tests (excluded from Composer dist).
-- `docs/distribution/`: maintainer-only Private Packagist and release procedures.
+- `docs/distribution/`: maintainer-only GitHub VCS and release procedures.
 
 ## Release and operational status
 
@@ -72,4 +72,4 @@ composer test
 composer archive --format=zip
 ```
 
-See `docs/distribution/PRIVATE-PACKAGIST-SETUP.md` and `docs/distribution/RELEASE-PROCESS.md` for publisher operations.
+See `docs/distribution/GITHUB-VCS-SETUP.md` and `docs/distribution/RELEASE-PROCESS.md` for publisher operations.
