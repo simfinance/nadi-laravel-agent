@@ -6,7 +6,7 @@ Private Composer package that integrates a Laravel application with NADI Central
 
 - Composer name: `nadi/laravel-agent`
 - Source repository: private GitHub VCS repository `simfinance/nadi-laravel-agent`
-- Laravel auto-discovery provider: `Nadi\\LaravelAgent\\NadiAgentServiceProvider`
+- Laravel auto-discovery provider: `Nadi\LaravelAgent\NadiAgentServiceProvider`
 - Installer command: `php artisan nadi:install`
 - PHP baseline: PHP 8.2+
 - Supported application framework constraints: Laravel 10, 11, 12, and 13
