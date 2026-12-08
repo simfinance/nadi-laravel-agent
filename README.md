@@ -22,15 +22,15 @@ composer require nadi/laravel-agent
 php artisan nadi:install
 ```
 
-The installer runs as the non-root application deployment user. It performs platform and PHP-FPM preflight, verifies the signed Central release manifest and its embedded Ed25519 trust anchor, downloads and verifies the matching Agent and host-bootstrap artifacts, obtains the host-approved sudo authorization interactively when needed, installs the root-owned APT bootstrap and signed helper, provisions the Agent, and submits the one-time enrollment token. No NADI-specific sudoers file or manually preinstalled host bootstrap is required.
+The installer runs as the non-root application deployment user. It performs platform and PHP-FPM preflight, verifies the signed Central release manifest and the matching Agent binary, requests ordinary host-approved sudo authorization when needed, installs the verified Agent binary as the fixed root-owned provisioning helper, provisions the Agent, registers the application, and submits the one-time enrollment token. No NADI-specific APT repository, bootstrap package, preinstalled helper, or sudoers file is required.
 
 The installer starts the Agent control plane after successful enrollment. Application monitoring remains gated: collectors and telemetry must not start until Central approval and a valid Activation Grant are received and verified.
 
-Do not run Artisan as root. Do not upload this repository or its ZIP archive to a customer application server. The Agent and bootstrap binaries are delivered from immutable release assets.
+Do not run Artisan as root. Do not upload this repository or its ZIP archive to a customer application server. The Agent binary is delivered from an immutable release asset and reused as the provisioning helper during installation.
 
 ## Host and application requirements
 
-- Linux host using Ubuntu or Debian with systemd and APT.
+- Ubuntu Linux host with systemd.
 - PHP 8.2 or newer with sodium and POSIX extensions.
 - A supported Linux AMD64 or ARM64 architecture.
 - The application must have an HTTPS `APP_URL`.

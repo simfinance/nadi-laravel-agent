@@ -4,7 +4,6 @@ namespace Nadi\LaravelAgent\Console;
 
 use Illuminate\Console\Command;
 use Nadi\LaravelAgent\Installer\EnrollmentManifestBuilder;
-use Nadi\LaravelAgent\Installer\HostBootstrapBundleDownloader;
 use Nadi\LaravelAgent\Installer\Preflight;
 use Nadi\LaravelAgent\Installer\PrivilegedProvisioner;
 use Nadi\LaravelAgent\Installer\ReleaseArtifactDownloader;
@@ -23,12 +22,13 @@ class InstallCommand extends Command
         ReleaseManifestClient $releaseManifestClient,
         ReleaseArtifactDownloader $artifactDownloader,
         EnrollmentManifestBuilder $manifestBuilder,
-        HostBootstrapBundleDownloader $hostBootstrapDownloader,
         PrivilegedProvisioner $provisioner
-    ): int {
+    ): int
+    {
         $this->info('NADI Agent installer');
 
-        try {
+        try
+        {
             $applicationManifest = $manifestBuilder->build();
             $applicationTargets = $manifestBuilder->buildTargets();
 
@@ -36,18 +36,19 @@ class InstallCommand extends Command
                 base_path(),
                 $applicationTargets
             );
-            $preflight->assertSupported($result);
 
-            // Validate the trusted root-owned provisioning boundary before prompting
-            // for Central details or downloading an Agent release.
+            $preflight->assertSupported($result);
             $provisioner->assertAvailable();
-        } catch (Throwable $exception) {
+        }
+        catch (Throwable $exception)
+        {
             $this->error($exception->getMessage());
 
             return self::FAILURE;
         }
 
-        foreach ($result['checks'] as $name => $passed) {
+        foreach ($result['checks'] as $name => $passed)
+        {
             $this->line(sprintf(
                 '%s %s',
                 $passed ? '<fg=green>PASS</>' : '<fg=red>FAIL</>',
@@ -55,7 +56,8 @@ class InstallCommand extends Command
             ));
         }
 
-        try {
+        try
+        {
             $signedRelease = $releaseManifestClient->fetchSigned();
             $manifest = $signedRelease['manifest'];
             $artifact = $releaseManifestClient->selectArtifact(
@@ -66,11 +68,13 @@ class InstallCommand extends Command
             $stagingRoot = storage_path('app/private/nadi/releases/staging');
             $stagingDirectory = $stagingRoot . DIRECTORY_SEPARATOR . $manifest['version'];
 
-            if (is_link($stagingRoot) || is_link($stagingDirectory)) {
+            if (is_link($stagingRoot) || is_link($stagingDirectory))
+            {
                 throw new RuntimeException('Agent release staging path must not contain a symbolic link.');
             }
 
-            if (! is_dir($stagingDirectory) && ! mkdir($stagingDirectory, 0700, true) && ! is_dir($stagingDirectory)) {
+            if (! is_dir($stagingDirectory) && ! mkdir($stagingDirectory, 0700, true) && ! is_dir($stagingDirectory))
+            {
                 throw new RuntimeException('Unable to create the private Agent release staging directory.');
             }
 
@@ -81,11 +85,13 @@ class InstallCommand extends Command
                 $storageRoot === false
                 || $resolvedStagingDirectory === false
                 || ! str_starts_with($resolvedStagingDirectory, $storageRoot . DIRECTORY_SEPARATOR)
-            ) {
+            )
+            {
                 throw new RuntimeException('Agent release staging directory is outside private application storage.');
             }
 
-            if (! chmod($stagingDirectory, 0700)) {
+            if (! chmod($stagingDirectory, 0700))
+            {
                 throw new RuntimeException('Unable to secure the private Agent release staging directory permissions.');
             }
 
@@ -93,7 +99,9 @@ class InstallCommand extends Command
                 $artifact,
                 $stagingDirectory
             );
-        } catch (Throwable $exception) {
+        }
+        catch (Throwable $exception)
+        {
             $this->error($exception->getMessage());
             $this->warn('No Agent binary was executed, no enrollment was submitted, and no monitoring was started.');
 
@@ -108,34 +116,29 @@ class InstallCommand extends Command
             $binaryPath
         ));
 
-        try {
-            $hostBootstrapBundle = $hostBootstrapDownloader->download(
-                $manifest,
-                $result['architecture'],
-                $stagingDirectory
-            );
-
-            $this->line('<fg=green>PASS</> host_bootstrap_artifact_digests');
-
+        try
+        {
             $provisioned = $provisioner->installAgent(
                 $signedRelease,
                 $binaryPath,
-                $hostBootstrapBundle,
                 $applicationManifest,
                 $applicationTargets,
                 $result['php_fpm_identities'],
                 config('nadi-agent.central_source_ips', []),
                 fn (): string => (string) $this->secret('Enter the one-time NADI enrollment token')
             );
-        } catch (Throwable $exception) {
+        }
+        catch (Throwable $exception)
+        {
             $this->error($exception->getMessage());
-            $this->warn('Do not enable monitoring manually. Verify the provisioning helper and rollback state before retrying.');
+            $this->warn('Check the reported provisioning phase before retrying. Do not reuse an enrollment token when the Central outcome is unknown.');
 
             return self::FAILURE;
         }
 
-        $this->line('<fg=green>PASS</> privileged_agent_provisioning');
+        $this->line('<fg=green>PASS</> agent_installation');
         $this->line('<fg=green>PASS</> agent_enrollment');
+        $this->line('<fg=green>PASS</> agent_service_activation');
         $this->info(sprintf(
             'NADI Agent %s enrolled with %d application(s). Control Poll is enabled; monitoring remains subject to Central approval and a valid acknowledged Activation Grant.',
             $provisioned['agent_version'],

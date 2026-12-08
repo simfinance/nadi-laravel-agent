@@ -80,7 +80,7 @@ class PrivilegedProvisionerTest extends TestCase
     public function test_non_root_invocation_uses_non_interactive_sudo(): void
     {
         $provisioner = new PrivilegedProvisioner(
-            '/usr/bin/env',
+            '/usr/libexec/nadi/nadi-provision',
             '/usr/bin/sudo',
             1000
         );
@@ -92,108 +92,11 @@ class PrivilegedProvisionerTest extends TestCase
                 $this->trustedSudoPath($provisioner),
                 '-n',
                 '--',
-                '/usr/bin/env',
+                '/usr/libexec/nadi/nadi-provision',
                 '--request-stdin',
             ],
             $method->invoke($provisioner)
         );
-    }
-
-    public function test_it_does_not_require_a_preinstalled_nadi_bootstrap_executable(): void
-    {
-        $provisioner = new PrivilegedProvisioner(
-            '/usr/bin/env',
-            '/usr/bin/sudo',
-            1000,
-            '/nonexistent/nadi-apt-bootstrap'
-        );
-
-        $method = new \ReflectionMethod($provisioner, 'bootstrapInvocationCommand');
-
-        self::assertSame(
-            [
-                $this->trustedSudoPath($provisioner),
-                '-n',
-                '--',
-                '/nonexistent/nadi-apt-bootstrap',
-                '--request-stdin',
-            ],
-            $method->invoke($provisioner)
-        );
-    }
-
-
-    public function test_non_root_bootstrap_invocation_uses_only_the_fixed_sudo_command(): void
-    {
-        $provisioner = new PrivilegedProvisioner(
-            '/usr/bin/env',
-            '/usr/bin/sudo',
-            1000,
-            '/usr/libexec/nadi/nadi-apt-bootstrap'
-        );
-
-        $method = new \ReflectionMethod($provisioner, 'bootstrapInvocationCommand');
-
-        self::assertSame(
-            [
-                $this->trustedSudoPath($provisioner),
-                '-n',
-                '--',
-                '/usr/libexec/nadi/nadi-apt-bootstrap',
-                '--request-stdin',
-            ],
-            $method->invoke($provisioner)
-        );
-    }
-
-    public function test_it_accepts_only_a_complete_successful_bootstrap_response(): void
-    {
-        $provisioner = new PrivilegedProvisioner();
-
-        $response = $provisioner->decodeBootstrapResponse(json_encode([
-            'protocol_version' => 1,
-            'success' => true,
-            'package_name' => 'nadi-provision-helper',
-            'package_version' => '0.7.6-rc.1',
-            'architecture' => 'amd64',
-        ], JSON_THROW_ON_ERROR));
-
-        self::assertSame('nadi-provision-helper', $response['package_name']);
-        self::assertSame('0.7.6-rc.1', $response['package_version']);
-        self::assertSame('amd64', $response['architecture']);
-    }
-
-    public function test_it_rejects_unknown_bootstrap_response_fields(): void
-    {
-        $provisioner = new PrivilegedProvisioner();
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('NADI APT bootstrap response fields are invalid');
-
-        $provisioner->decodeBootstrapResponse(json_encode([
-            'protocol_version' => 1,
-            'success' => true,
-            'package_name' => 'nadi-provision-helper',
-            'package_version' => '0.7.6-rc.1',
-            'architecture' => 'amd64',
-            'helper_path' => '/tmp/nadi-provision',
-        ], JSON_THROW_ON_ERROR));
-    }
-
-    public function test_it_rejects_an_unsupported_bootstrap_architecture(): void
-    {
-        $provisioner = new PrivilegedProvisioner();
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('NADI APT bootstrap response values are invalid');
-
-        $provisioner->decodeBootstrapResponse(json_encode([
-            'protocol_version' => 1,
-            'success' => true,
-            'package_name' => 'nadi-provision-helper',
-            'package_version' => '0.7.6-rc.1',
-            'architecture' => 'x86',
-        ], JSON_THROW_ON_ERROR));
     }
 
     public function test_it_accepts_only_a_complete_success_response(): void

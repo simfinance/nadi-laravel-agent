@@ -23,12 +23,6 @@ class Preflight
             'application_environment' => trim((string) config('app.env')) !== '',
             'systemd' => is_executable('/usr/bin/systemctl') || is_executable('/bin/systemctl'),
             'supported_os' => $this->isSupportedOs(),
-            'apt_package_manager' => is_executable('/usr/bin/apt-get')
-                && is_executable('/usr/bin/dpkg')
-                && is_executable('/usr/bin/dpkg-query'),
-            'apt_sandbox_user' => function_exists('posix_getpwnam')
-                && is_array(posix_getpwnam('_apt'))
-                && (int) (posix_getpwnam('_apt')['uid'] ?? 0) > 0,
             'sodium' => extension_loaded('sodium'),
             'posix' => extension_loaded('posix'),
             'installer_non_root' => function_exists('posix_geteuid') && posix_geteuid() !== 0,
@@ -67,7 +61,7 @@ class Preflight
         $idValue = ($idMatch[1] ?? '') !== '' ? $idMatch[1] : ($idMatch[2] ?? '');
         $id = strtolower((string) $idValue);
 
-        return in_array($id, ['ubuntu', 'debian'], true);
+        return $id === 'ubuntu';
     }
 
     public function detectPhpFpmRuntimeIdentity(string $configurationRoot = '/etc/php'): ?array
@@ -313,7 +307,7 @@ class Preflight
     {
         if (($result['checks']['installer_non_root'] ?? false) !== true) {
             throw new RuntimeException(
-                'Do not run php artisan nadi:install as root. Run it as the application deployment user with the exact NADI helper sudo authorization.'
+                'Do not run php artisan nadi:install as root. Run it as the application deployment user with host-approved sudo access.'
             );
         }
 
