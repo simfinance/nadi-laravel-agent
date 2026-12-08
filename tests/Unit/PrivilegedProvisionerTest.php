@@ -80,7 +80,7 @@ class PrivilegedProvisionerTest extends TestCase
     public function test_non_root_invocation_uses_non_interactive_sudo(): void
     {
         $provisioner = new PrivilegedProvisioner(
-            '/usr/bin/env',
+            '/usr/libexec/nadi/nadi-provision',
             '/usr/bin/sudo',
             1000
         );
