@@ -23,7 +23,7 @@ On each deployment host, configure the token as the same non-root OS user that r
 
 ```bash
 read -rsp "GitHub read-only token: " GITHUB_TOKEN
-printf '\\n'
+printf '\n'
 composer config --global --auth github-oauth.github.com "$GITHUB_TOKEN"
 unset GITHUB_TOKEN
 ```
