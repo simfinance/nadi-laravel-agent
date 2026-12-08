@@ -307,7 +307,7 @@ class Preflight
     {
         if (($result['checks']['installer_non_root'] ?? false) !== true) {
             throw new RuntimeException(
-                'Do not run php artisan nadi:install as root. Run it as the application deployment user with the exact NADI helper sudo authorization.'
+                'Do not run php artisan nadi:install as root. Run it as the application deployment user with host-approved sudo access.'
             );
         }
 
