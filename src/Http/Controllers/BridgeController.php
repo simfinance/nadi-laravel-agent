@@ -30,8 +30,8 @@ class BridgeController extends Controller
         $timestamp = now()->toISOString();
         $applicationMetrics = $metricsRecorder->collect('application');
         $cacheEventsEnabled = (bool) config(
-            'cache.stores.' . config('cache.default') . '.events',
-            false
+            'nadi-agent.metrics.cache_events_enabled',
+            config('cache.stores.' . config('cache.default') . '.events', false)
         );
 
         return $this->success([

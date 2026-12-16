@@ -6,6 +6,7 @@ use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
@@ -70,6 +71,8 @@ class NadiAgentServiceProvider extends ServiceProvider
         $router = $this->app['router'];
         $router->pushMiddlewareToGroup('api', ApplicationMetricsMiddleware::class);
         $router->pushMiddlewareToGroup('web', ApplicationMetricsMiddleware::class);
+
+        $this->enableCacheEvents();
 
         Event::listen('Illuminate\Database\Events\QueryExecuted', function ($event): void
         {
@@ -216,6 +219,29 @@ class NadiAgentServiceProvider extends ServiceProvider
             $this->app->make(MetricsRecorder::class)
                 ->recordScheduledTask(true, $duration);
         });
+    }
+
+    private function enableCacheEvents(): void
+    {
+        $enabled = (bool) config(
+            'cache.stores.' . config('cache.default') . '.events',
+            false
+        );
+
+        try {
+            $repository = Cache::store();
+
+            if (method_exists($repository, 'enableEvents')) {
+                $repository->enableEvents();
+                $enabled = true;
+            }
+        } catch (Throwable) {
+            // Cache event instrumentation is optional for unsupported stores.
+        }
+
+        config([
+            'nadi-agent.metrics.cache_events_enabled' => $enabled,
+        ]);
     }
 
     private function activationAllows(string $capability): bool

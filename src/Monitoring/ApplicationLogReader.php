@@ -25,54 +25,84 @@ class ApplicationLogReader
             min(1048576, (int) config('nadi-agent.logs.application.max_bytes', 1048576))
         );
 
-        $path = $this->resolveLogPath();
+        $paths = $this->resolveLogPaths();
 
-        if ($path === null) {
-            return [
-                'status' => 'unavailable',
-                'error_code' => 'application_log_file_unavailable',
-                'entries' => [],
-                'count' => 0,
-                'truncated' => false,
-                'checked_at' => now()->toISOString(),
-            ];
+        if ($paths === []) {
+            return $this->unavailable('application_log_file_unavailable');
         }
 
-        try {
-            [$contents, $truncated] = $this->readTail($path, $maximumBytes);
-            $entries = $this->summarize($contents, $maximumEntries);
+        $perFileMaximumBytes = max(4096, intdiv($maximumBytes, count($paths)));
+        $entries = [];
+        $truncated = false;
+        $successfulReads = 0;
 
-            return [
-                'status' => 'ok',
-                'source' => 'laravel_application',
-                'entries' => $entries,
-                'count' => count($entries),
-                'truncated' => $truncated,
-                'checked_at' => now()->toISOString(),
-            ];
-        } catch (RuntimeException) {
-            return [
-                'status' => 'unavailable',
-                'error_code' => 'application_log_read_failed',
-                'entries' => [],
-                'count' => 0,
-                'truncated' => false,
-                'checked_at' => now()->toISOString(),
-            ];
+        foreach ($paths as $path) {
+            try {
+                [$contents, $fileTruncated] = $this->readTail(
+                    $path,
+                    $perFileMaximumBytes
+                );
+
+                $entries = array_merge(
+                    $entries,
+                    $this->summarize($contents, $maximumEntries)
+                );
+                $truncated = $truncated || $fileTruncated;
+                $successfulReads++;
+            } catch (RuntimeException) {
+                continue;
+            }
         }
+
+        if ($successfulReads === 0) {
+            return $this->unavailable('application_log_read_failed');
+        }
+
+        usort(
+            $entries,
+            static function (array $left, array $right): int
+            {
+                return (strtotime($right['timestamp']) ?: 0)
+                    <=> (strtotime($left['timestamp']) ?: 0);
+            }
+        );
+
+        $entries = array_slice($entries, 0, $maximumEntries);
+
+        return [
+            'status' => 'ok',
+            'source' => 'laravel_application',
+            'entries' => $entries,
+            'count' => count($entries),
+            'truncated' => $truncated,
+            'source_files_count' => $successfulReads,
+            'checked_at' => now()->toISOString(),
+        ];
     }
 
-    private function resolveLogPath(): ?string
+    private function unavailable(string $errorCode): array
+    {
+        return [
+            'status' => 'unavailable',
+            'error_code' => $errorCode,
+            'entries' => [],
+            'count' => 0,
+            'truncated' => false,
+            'checked_at' => now()->toISOString(),
+        ];
+    }
+
+    private function resolveLogPaths(): array
     {
         $defaultChannel = config('logging.default');
 
         if (! is_string($defaultChannel) || $defaultChannel === '') {
-            return null;
+            return [];
         }
 
-        $channels = $this->resolveChannels($defaultChannel, []);
+        $paths = [];
 
-        foreach ($channels as $channel) {
+        foreach ($this->resolveChannels($defaultChannel, []) as $channel) {
             $driver = $channel['driver'] ?? null;
             $configuredPath = $channel['path'] ?? null;
 
@@ -92,12 +122,13 @@ class ApplicationLogReader
                 $safePath = $this->validateLogPath($candidate);
 
                 if ($safePath !== null) {
-                    return $safePath;
+                    $paths[] = $safePath;
+                    break;
                 }
             }
         }
 
-        return null;
+        return array_values(array_unique($paths));
     }
 
     private function resolveChannels(string $name, array $visited): array
