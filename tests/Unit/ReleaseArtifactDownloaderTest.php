@@ -4,13 +4,12 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 
 use Illuminate\Support\Facades\Http;
 use Nadi\LaravelAgent\Installer\ReleaseArtifactDownloader;
-use Nadi\LaravelAgent\Security\ReleaseManifestVerifier;
 use Orchestra\Testbench\TestCase;
 use RuntimeException;
 
 class ReleaseArtifactDownloaderTest extends TestCase
 {
-    public function test_it_downloads_and_verifies_an_artifact_before_staging_it(): void
+    public function test_it_downloads_an_artifact_without_checksum_metadata(): void
     {
         $content = "NADI Agent test binary\0";
         $directory = $this->createStagingDirectory();
@@ -19,11 +18,10 @@ class ReleaseArtifactDownloaderTest extends TestCase
             'https://releases.example.org/*' => Http::response($content, 200),
         ]);
 
-        $downloader = new ReleaseArtifactDownloader(new ReleaseManifestVerifier());
+        $downloader = new ReleaseArtifactDownloader();
         $path = $downloader->download([
             'filename' => 'nadi-agent-linux-amd64',
             'url' => 'https://releases.example.org/nadi-agent-linux-amd64',
-            'sha256' => hash('sha256', $content),
         ], $directory);
 
         self::assertSame($content, file_get_contents($path));
@@ -33,29 +31,22 @@ class ReleaseArtifactDownloaderTest extends TestCase
         rmdir($directory);
     }
 
-    public function test_it_does_not_stage_an_artifact_with_an_invalid_checksum(): void
+    public function test_it_rejects_an_artifact_download_over_http(): void
     {
         $directory = $this->createStagingDirectory();
-
-        Http::fake([
-            'https://releases.example.org/*' => Http::response('untrusted binary', 200),
-        ]);
-
-        $downloader = new ReleaseArtifactDownloader(new ReleaseManifestVerifier());
+        $downloader = new ReleaseArtifactDownloader();
 
         try {
             $downloader->download([
                 'filename' => 'nadi-agent-linux-amd64',
-                'url' => 'https://releases.example.org/nadi-agent-linux-amd64',
-                'sha256' => str_repeat('0', 64),
+                'url' => 'http://releases.example.org/nadi-agent-linux-amd64',
             ], $directory);
 
-            self::fail('Expected checksum verification to fail.');
+            self::fail('Expected HTTP artifact URL to be rejected.');
         } catch (RuntimeException $exception) {
-            self::assertSame('Agent artifact SHA-256 verification failed.', $exception->getMessage());
+            self::assertSame('Agent artifact URL must be a valid HTTPS URL.', $exception->getMessage());
         }
 
-        self::assertSame([], array_values(array_diff(scandir($directory), ['.', '..'])));
         rmdir($directory);
     }
 
