@@ -5,6 +5,7 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Mockery;
+use Nadi\LaravelAgent\Http\Controllers\BridgeController;
 use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
 use Orchestra\Testbench\TestCase;
 use PDOException;
@@ -109,5 +110,32 @@ class DatabaseProbeTest extends TestCase
         self::assertSame('unknown', $result['status']);
         self::assertSame(0, $result['connection_count']);
         self::assertSame([], $result['connections']);
+    }
+
+    public function test_database_failures_are_returned_as_successful_observations_for_central(): void
+    {
+        $databaseProbe = Mockery::mock(DatabaseProbe::class);
+        $databaseProbe->shouldReceive('check')
+            ->once()
+            ->andReturn([
+                'status' => 'down',
+                'connection_count' => 1,
+                'up_count' => 0,
+                'down_count' => 1,
+                'connections' => [
+                    'primary' => [
+                        'status' => 'down',
+                        'error_code' => 'database_connection_failed',
+                    ],
+                ],
+            ]);
+
+        $response = (new BridgeController())->database($databaseProbe);
+        $payload = json_decode($response->getContent(), true, 16, JSON_THROW_ON_ERROR);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($payload['success']);
+        self::assertSame('down', $payload['data']['status']);
+        self::assertSame('database_connection_failed', $payload['data']['connections']['primary']['error_code']);
     }
 }
