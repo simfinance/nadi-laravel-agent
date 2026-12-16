@@ -9,7 +9,6 @@ use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerInspector;
 use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
 use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
-use Throwable;
 
 class BridgeController extends Controller
 {
@@ -70,7 +69,7 @@ class BridgeController extends Controller
             }
 
             return $this->success($data);
-        } catch (Throwable) {
+        } catch (\\Throwable) {
             return response()->json([
                 'success' => false,
                 'error' => [

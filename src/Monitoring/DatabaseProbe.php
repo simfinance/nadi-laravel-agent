@@ -7,6 +7,12 @@ use Throwable;
 
 class DatabaseProbe
 {
+    private const SUPPORTED_METRIC_DRIVERS = [
+        'mysql',
+        'pgsql',
+        'sqlite',
+    ];
+
     public function check(): array
     {
         $connections = config('database.connections', []);
@@ -36,23 +42,63 @@ class DatabaseProbe
         }
 
         if ($connectionNames === []) {
-            $status = 'unknown';
+            $connectionsStatus = 'unknown';
         } elseif ($downCount === 0) {
-            $status = 'up';
+            $connectionsStatus = 'up';
         } elseif ($upCount === 0) {
-            $status = 'down';
+            $connectionsStatus = 'down';
         } else {
-            $status = 'degraded';
+            $connectionsStatus = 'degraded';
         }
 
-        return [
-            'status' => $status,
+        $defaultName = config('database.default');
+        $defaultResult = is_string($defaultName)
+            ? ($results[$defaultName] ?? null)
+            : null;
+
+        if ($defaultResult === null && $results !== []) {
+            $defaultResult = reset($results);
+        }
+
+        $checkedAt = $defaultResult['checked_at'] ?? now()->toISOString();
+        $latency = $defaultResult['latency_ms'] ?? 0.0;
+        $metricStatus = 'failed';
+        $driver = null;
+        $errorCode = 'no_database_connections_configured';
+
+        if (is_array($defaultResult)) {
+            if (
+                $defaultResult['status'] === 'up'
+                && in_array($defaultResult['driver'], self::SUPPORTED_METRIC_DRIVERS, true)
+            ) {
+                $metricStatus = 'ok';
+                $driver = $defaultResult['driver'];
+                $errorCode = null;
+            } elseif ($defaultResult['status'] === 'up') {
+                $errorCode = 'unsupported_database_driver';
+            } else {
+                $errorCode = $defaultResult['error_code'];
+            }
+        }
+
+        $result = [
+            'status' => $metricStatus,
+            'driver' => $driver,
+            'latency_ms' => $latency,
+            'checked_at' => $checkedAt,
+            'cache_hit' => false,
+            'connections_status' => $connectionsStatus,
             'connection_count' => count($connectionNames),
             'up_count' => $upCount,
             'down_count' => $downCount,
-            'checked_at' => now()->toISOString(),
             'connections' => $results,
         ];
+
+        if ($errorCode !== null) {
+            $result['error_code'] = $errorCode;
+        }
+
+        return $result;
     }
 
     private function checkConnection(string $connectionName): array
