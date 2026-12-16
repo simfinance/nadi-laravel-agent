@@ -5,10 +5,12 @@ namespace Nadi\LaravelAgent\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\App;
+use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
 use Nadi\LaravelAgent\Monitoring\DatabaseProbe;
+use Nadi\LaravelAgent\Monitoring\FilesystemProbe;
+use Nadi\LaravelAgent\Monitoring\MetricsRecorder;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerInspector;
 use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
-use Nadi\LaravelAgent\Monitoring\ApplicationLogReader;
 use Throwable;
 
 class BridgeController extends Controller
@@ -21,9 +23,16 @@ class BridgeController extends Controller
         ]);
     }
 
-    public function metrics(): JsonResponse
-    {
+    public function metrics(
+        MetricsRecorder $metricsRecorder,
+        FilesystemProbe $filesystemProbe
+    ): JsonResponse {
         $timestamp = now()->toISOString();
+        $applicationMetrics = $metricsRecorder->collect('application');
+        $cacheEventsEnabled = (bool) config(
+            'cache.stores.' . config('cache.default') . '.events',
+            false
+        );
 
         return $this->success([
             'timestamp' => $timestamp,
@@ -44,6 +53,14 @@ class BridgeController extends Controller
                     'php_version' => PHP_VERSION,
                     'laravel_version' => App::version(),
                 ],
+                'application' => $applicationMetrics,
+                'cache' => [
+                    'status' => $cacheEventsEnabled ? 'available' : 'unavailable',
+                    'error_code' => $cacheEventsEnabled ? null : 'cache_events_disabled',
+                    'hits_total' => $applicationMetrics['metrics']['cache_hits_total'] ?? null,
+                    'misses_total' => $applicationMetrics['metrics']['cache_misses_total'] ?? null,
+                ],
+                'storage' => $filesystemProbe->collect(),
             ],
         ]);
     }
@@ -53,37 +70,32 @@ class BridgeController extends Controller
         return $this->success($databaseProbe->check());
     }
 
-    public function queue(QueueWorkerInspector $queueWorkerInspector): JsonResponse
-    {
+    public function queue(
+        QueueWorkerInspector $queueWorkerInspector,
+        MetricsRecorder $metricsRecorder
+    ): JsonResponse {
         try {
             $data = $queueWorkerInspector->collect();
-
-            if ($data['status'] === 'unsupported') {
-                return response()->json([
-                    'success' => false,
-                    'error' => [
-                        'code' => 'queue_driver_unsupported',
-                        'message' => 'Queue worker monitoring is not supported for the configured queue driver.',
-                        'capability' => 'queue_monitoring',
-                    ],
-                ], 501);
-            }
-
-            return $this->success($data);
         } catch (Throwable) {
-            return response()->json([
-                'success' => false,
-                'error' => [
-                    'code' => 'queue_process_inspection_unavailable',
-                    'message' => 'Queue worker process inspection is unavailable.',
-                ],
-            ], 503);
+            $data = [
+                'status' => 'unavailable',
+                'error_code' => 'queue_process_inspection_unavailable',
+            ];
         }
+
+        $data['job_metrics'] = $metricsRecorder->collect('queue');
+
+        return $this->success($data);
     }
 
-    public function scheduler(SchedulerHeartbeat $schedulerHeartbeat): JsonResponse
-    {
-        return $this->success($schedulerHeartbeat->collect());
+    public function scheduler(
+        SchedulerHeartbeat $schedulerHeartbeat,
+        MetricsRecorder $metricsRecorder
+    ): JsonResponse {
+        $data = $schedulerHeartbeat->collect();
+        $data['task_metrics'] = $metricsRecorder->collect('scheduler');
+
+        return $this->success($data);
     }
 
     public function applicationLogs(ApplicationLogReader $logReader): JsonResponse
