@@ -31,7 +31,7 @@ class DatabaseProbeTest extends TestCase
             ->andReturn('mysql');
         $mysql->shouldReceive('selectOne')
             ->once()
-            ->with('SELECT 1 AS nadi_probe')
+            ->with('SELECT /*+ MAX_EXECUTION_TIME(5000) */ 1 AS nadi_probe')
             ->andReturn((object) ['nadi_probe' => 1]);
 
         $reporting = Mockery::mock(Connection::class);
