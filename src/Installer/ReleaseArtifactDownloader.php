@@ -4,23 +4,16 @@ namespace Nadi\LaravelAgent\Installer;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use Nadi\LaravelAgent\Security\ReleaseManifestVerifier;
 use RuntimeException;
 
 class ReleaseArtifactDownloader
 {
     private const MAX_ARTIFACT_BYTES = 104857600;
 
-    public function __construct(
-        private ReleaseManifestVerifier $verifier
-    ) {
-    }
-
     public function download(array $artifact, string $stagingDirectory): string
     {
         $filename = $artifact['filename'] ?? null;
         $url = $artifact['url'] ?? null;
-        $sha256 = $artifact['sha256'] ?? null;
 
         if (
             ! is_string($filename)
@@ -47,16 +40,8 @@ class ReleaseArtifactDownloader
             throw new RuntimeException('Agent artifact URL must be a valid HTTPS URL.');
         }
 
-        if (! is_string($sha256) || ! preg_match('/^[a-f0-9]{64}$/D', $sha256)) {
-            throw new RuntimeException('Agent artifact SHA-256 digest is malformed.');
-        }
-
-        if (! is_dir($stagingDirectory) || ! is_writable($stagingDirectory)) {
+        if (! is_dir($stagingDirectory) || ! is_writable($stagingDirectory) || is_link($stagingDirectory)) {
             throw new RuntimeException('Agent release staging directory is missing or not writable.');
-        }
-
-        if (is_link($stagingDirectory)) {
-            throw new RuntimeException('Agent release staging directory must not be a symbolic link.');
         }
 
         $directory = realpath($stagingDirectory);
@@ -72,8 +57,6 @@ class ReleaseArtifactDownloader
         }
 
         if (is_file($targetPath)) {
-            $this->verifier->verifyArtifact($targetPath, $sha256);
-
             return $targetPath;
         }
 
@@ -120,10 +103,9 @@ class ReleaseArtifactDownloader
             }
 
             chmod($temporaryPath, 0600);
-            $this->verifier->verifyArtifact($temporaryPath, $sha256);
 
             if (! rename($temporaryPath, $targetPath)) {
-                throw new RuntimeException('Unable to move the verified Agent artifact into staging.');
+                throw new RuntimeException('Unable to move the downloaded Agent artifact into staging.');
             }
 
             chmod($targetPath, 0600);

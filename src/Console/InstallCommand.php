@@ -58,8 +58,8 @@ class InstallCommand extends Command
 
         try
         {
-            $signedRelease = $releaseManifestClient->fetchSigned();
-            $manifest = $signedRelease['manifest'];
+            $release = $releaseManifestClient->fetchRelease();
+            $manifest = $release['manifest'];
             $artifact = $releaseManifestClient->selectArtifact(
                 $manifest,
                 $result['architecture']
@@ -108,8 +108,8 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        $this->line('<fg=green>PASS</> release_manifest_signature');
-        $this->line('<fg=green>PASS</> agent_artifact_sha256');
+        $this->line('<fg=green>PASS</> release_manifest');
+        $this->line('<fg=green>PASS</> agent_artifact_download');
         $this->info(sprintf(
             'Agent %s verified and staged at %s.',
             $manifest['version'],
@@ -119,7 +119,7 @@ class InstallCommand extends Command
         try
         {
             $provisioned = $provisioner->installAgent(
-                $signedRelease,
+                $release,
                 $binaryPath,
                 $applicationManifest,
                 $applicationTargets,

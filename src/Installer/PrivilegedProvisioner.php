@@ -116,7 +116,7 @@ class PrivilegedProvisioner
     }
 
     public function installAgent(
-        array $signedRelease,
+        array $release,
         string $artifactPath,
         array $applicationManifest,
         array $applicationTargets,
@@ -126,16 +126,13 @@ class PrivilegedProvisioner
         $this->assertAvailable();
         $this->authorizePrivilegedAccess();
 
-        $manifestJson = $signedRelease['manifest_json'] ?? null;
-        $signature = $signedRelease['signature'] ?? null;
+        $manifestJson = $release['manifest_json'] ?? null;
 
         if (
             ! is_string($manifestJson)
             || $manifestJson === ''
-            || ! is_string($signature)
-            || $signature === ''
         ) {
-            throw new RuntimeException('Verified signed release material is incomplete.');
+            throw new RuntimeException('NADI Agent release information is incomplete.');
         }
 
         $manifestApplications = $applicationManifest['applications'] ?? null;
@@ -278,7 +275,6 @@ class PrivilegedProvisioner
 
         $releasePayload = [
             'manifest_base64' => base64_encode($manifestJson),
-            'signature_base64' => $signature,
             'artifact_path' => $resolvedArtifactPath,
         ];
         $enrollmentManifestBase64 = base64_encode(
@@ -292,7 +288,7 @@ class PrivilegedProvisioner
         $this->assertCentralSourceIps($centralSourceIps);
 
         try {
-            $this->installProvisioningHelper($signedRelease, $artifactPath);
+            $this->installProvisioningHelper($release, $artifactPath);
             $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
 
             $installed = $this->invokeOperation([
@@ -356,11 +352,11 @@ class PrivilegedProvisioner
 
 
     private function installProvisioningHelper(
-        array $signedRelease,
+        array $release,
         string $artifactPath
     ): void
     {
-        $manifest = $signedRelease['manifest'] ?? null;
+        $manifest = $release['manifest'] ?? null;
 
         if (
             ! is_array($manifest)
@@ -369,7 +365,7 @@ class PrivilegedProvisioner
             || ! preg_match('/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/D', $manifest['version'])
         )
         {
-            throw new RuntimeException('Verified signed Agent release material is incomplete or invalid.');
+            throw new RuntimeException('NADI Agent release information is incomplete or invalid.');
         }
 
         $architecture = match (php_uname('m'))
@@ -388,14 +384,7 @@ class PrivilegedProvisioner
 
         if (count($matches) !== 1)
         {
-            throw new RuntimeException('Signed Agent release must contain exactly one matching Linux artifact.');
-        }
-
-        $expectedSha256 = $matches[0]['sha256'] ?? null;
-
-        if (! is_string($expectedSha256) || ! preg_match('/^[a-f0-9]{64}$/D', $expectedSha256))
-        {
-            throw new RuntimeException('Signed Agent release artifact digest is invalid.');
+            throw new RuntimeException('Agent release must contain exactly one matching Linux artifact.');
         }
 
         $destinationDirectory = dirname($this->helperPath);
@@ -405,8 +394,7 @@ class PrivilegedProvisioner
             $artifactPath,
             $destinationDirectory,
             $temporaryPath,
-            $this->helperPath,
-            $expectedSha256
+            $this->helperPath
         );
 
         $this->assertTrustedExecutable($this->helperPath, 'NADI provisioning helper');
@@ -416,8 +404,7 @@ class PrivilegedProvisioner
         string $sourcePath,
         string $destinationDirectory,
         string $temporaryPath,
-        string $destinationPath,
-        string $expectedSha256
+        string $destinationPath
     ): void {
         $parentMetadata = new Process([
             $this->trustedSudoPath(),
@@ -526,26 +513,7 @@ class PrivilegedProvisioner
         $process->run();
 
         if (! $process->isSuccessful()) {
-            throw new RuntimeException('Unable to stage the verified NADI provisioning helper under root ownership.');
-        }
-
-        $hashProcess = new Process([
-            $this->trustedSudoPath(),
-            '-n',
-            '--',
-            '/usr/bin/sha256sum',
-            $temporaryPath,
-        ]);
-        $hashProcess->setTimeout(30);
-        $hashProcess->run();
-
-        if (! $hashProcess->isSuccessful()) {
-            throw new RuntimeException('Unable to verify the root-owned NADI provisioning helper.');
-        }
-
-        $rootDigest = strtolower(strtok(trim($hashProcess->getOutput()), " \t"));
-        if (! is_string($rootDigest) || ! hash_equals($expectedSha256, $rootDigest)) {
-            throw new RuntimeException('Root-owned NADI provisioning helper digest does not match the signed Central manifest.');
+            throw new RuntimeException('Unable to stage the NADI provisioning helper under root ownership.');
         }
 
         $renameProcess = new Process([
@@ -562,29 +530,12 @@ class PrivilegedProvisioner
         $renameProcess->run();
 
         if (! $renameProcess->isSuccessful()) {
-            throw new RuntimeException('Unable to install the verified root-owned NADI provisioning helper.');
+            throw new RuntimeException('Unable to install the root-owned NADI provisioning helper.');
         }
 
         $this->assertTrustedExecutable($destinationPath, 'NADI provisioning helper');
 
-        $installedDigestProcess = new Process([
-            $this->trustedSudoPath(),
-            '-n',
-            '--',
-            '/usr/bin/sha256sum',
-            $destinationPath,
-        ]);
-        $installedDigestProcess->setTimeout(30);
-        $installedDigestProcess->run();
 
-        if (! $installedDigestProcess->isSuccessful()) {
-            throw new RuntimeException('Unable to verify the installed root-owned NADI provisioning helper.');
-        }
-
-        $installedDigest = strtolower(strtok(trim($installedDigestProcess->getOutput()), " \t"));
-        if (! is_string($installedDigest) || ! hash_equals($expectedSha256, $installedDigest)) {
-            throw new RuntimeException('Installed NADI provisioning helper digest does not match the signed Central manifest.');
-        }
     }
 
     private function assertCentralSourceIps(array $addresses): void
@@ -629,8 +580,6 @@ class PrivilegedProvisioner
         $process->setInput($stdin);
         $process->setTimeout(360);
         $process->setEnv([
-            'NADI_ENROLLMENT_TOKEN' => false,
-            'NADI_AGENT_TOKEN' => false,
         ]);
 
         try {

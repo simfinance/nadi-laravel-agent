@@ -9,14 +9,6 @@ return [
 
     'release_manifest_url' => 'https://nadi.pesantrenalirsyad.org/api/v1/nadi/releases/manifest',
 
-    'release_key_id' => 'nadi-agent-release-2026-01',
-
-    'release_public_key' => is_file(dirname(__DIR__) . '/resources/agent/release-signing-public.pem')
-        ? (string) file_get_contents(dirname(__DIR__) . '/resources/agent/release-signing-public.pem')
-        : '',
-
-    'release_public_key_fingerprint' => '91d063a323ffb7feaad3e4bf39d750ec339b2206b74f762d11e1f291267a49e1',
-
     'activation_key_id' => 'nadi-central-2026-01',
 
     'activation_public_key' => is_file(dirname(__DIR__) . '/resources/agent/activation-public.pem')
