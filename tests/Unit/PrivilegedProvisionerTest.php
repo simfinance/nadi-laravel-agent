@@ -8,7 +8,7 @@ use RuntimeException;
 
 class PrivilegedProvisionerTest extends TestCase
 {
-    public function test_root_installer_is_rejected_before_helper_invocation(): void
+    public function test_root_installer_is_allowed_to_use_privileged_provisioning(): void
     {
         $provisioner = new PrivilegedProvisioner(
             '/usr/bin/env',
@@ -16,26 +16,33 @@ class PrivilegedProvisionerTest extends TestCase
             0
         );
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Do not run php artisan nadi:install as root');
+        $method = new \ReflectionMethod($provisioner, 'assertDeploymentUser');
 
-        $provisioner->assertAvailable();
+        $method->invoke($provisioner);
+
+        self::assertTrue(true);
     }
 
-    public function test_root_invocation_command_is_rejected(): void
+    public function test_root_invocation_keeps_the_helper_execution_contract(): void
     {
         $provisioner = new PrivilegedProvisioner(
-            '/usr/bin/env',
+            '/usr/libexec/nadi/nadi-provision',
             '/usr/bin/sudo',
             0
         );
 
         $method = new \ReflectionMethod($provisioner, 'invocationCommand');
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Do not run php artisan nadi:install as root');
-
-        $method->invoke($provisioner);
+        self::assertSame(
+            [
+                '/usr/bin/sudo',
+                '-n',
+                '--',
+                '/usr/libexec/nadi/nadi-provision',
+                '--request-stdin',
+            ],
+            $method->invoke($provisioner)
+        );
     }
 
     public function test_interactive_sudo_authorization_does_not_require_nadi_specific_nopasswd_rules(): void

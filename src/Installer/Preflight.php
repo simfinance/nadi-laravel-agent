@@ -25,7 +25,7 @@ class Preflight
             'supported_os' => $this->isSupportedOs(),
             'sodium' => extension_loaded('sodium'),
             'posix' => extension_loaded('posix'),
-            'installer_non_root' => function_exists('posix_geteuid') && posix_geteuid() !== 0,
+            'installer_privileged' => function_exists('posix_geteuid') && (posix_geteuid() === 0 || is_executable('/usr/bin/sudo') || is_executable('/bin/sudo')),
             'php_fpm_runtime_identities' => $phpFpmIdentities !== null,
         ];
 
@@ -305,9 +305,9 @@ class Preflight
 
     public function assertSupported(array $result): void
     {
-        if (($result['checks']['installer_non_root'] ?? false) !== true) {
+        if (($result['checks']['installer_privileged'] ?? false) !== true) {
             throw new RuntimeException(
-                'Do not run php artisan nadi:install as root. Run it as the application deployment user with host-approved sudo access.'
+                'NADI installer requires root privileges or an account with sudo access.'
             );
         }
 

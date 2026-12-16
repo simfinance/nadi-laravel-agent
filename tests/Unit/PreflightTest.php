@@ -51,17 +51,14 @@ class PreflightTest extends TestCase
     }
 
 
-    public function test_it_rejects_root_as_the_artisan_installer_principal(): void
+    public function test_it_accepts_root_as_a_valid_installer_principal(): void
     {
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Do not run php artisan nadi:install as root');
-
         (new Preflight())->assertSupported([
             'checks' => [
-                'installer_non_root' => false,
+                'installer_privileged' => true,
             ],
-            'passed' => false,
-            'failed' => ['installer_non_root'],
+            'passed' => true,
+            'failed' => [],
             'architecture' => 'x86_64',
             'php_fpm_identities' => [
                 [
@@ -72,6 +69,8 @@ class PreflightTest extends TestCase
                 ],
             ],
         ]);
+
+        self::assertTrue(true);
     }
 
     public function test_it_detects_ubuntu_os_id_without_consuming_the_following_id_like_line(): void

@@ -33,12 +33,9 @@ class PrivilegedProvisioner
     private function assertDeploymentUser(): void
     {
         if ($this->effectiveUid === null && ! function_exists('posix_geteuid')) {
-            throw new RuntimeException('The POSIX extension is required to verify the NADI installer user. Run Artisan as a non-root deployment user.');
+            throw new RuntimeException('The POSIX extension is required to verify the NADI installer execution context.');
         }
 
-        if ($this->isRunningAsRoot()) {
-            throw new RuntimeException('Do not run php artisan nadi:install as root. Run it as the application deployment user with host-approved sudo access.');
-        }
     }
 
     private function isRunningAsRoot(): bool
