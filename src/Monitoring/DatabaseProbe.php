@@ -13,10 +13,15 @@ class DatabaseProbe
         'sqlite',
     ];
 
+    private const CACHE = [];
+
+    private static array $cache = [];
+
     public function check(): array
     {
         $connections = config('database.connections', []);
-        $connectionNames = array_keys(is_array($connections) ? $connections : []);
+        $connections = is_array($connections) ? $connections : [];
+        $connectionNames = array_keys($connections);
 
         if ($connectionNames === []) {
             $defaultConnection = config('database.default');
@@ -26,6 +31,44 @@ class DatabaseProbe
             }
         }
 
+        $cacheKey = hash('sha256', serialize([
+            $connectionNames,
+            $connections,
+            config('database.default'),
+        ]));
+        $now = microtime(true);
+        $cached = self::$cache[$cacheKey] ?? null;
+
+        if (
+            is_array($cached)
+            && ($cached['expires_at'] ?? 0) > $now
+            && is_array($cached['result'] ?? null)
+        ) {
+            $result = $cached['result'];
+            $result['cache_hit'] = true;
+
+            return $result;
+        }
+
+        $result = $this->collectConnections($connectionNames);
+        $result['cache_hit'] = false;
+        $result['metrics'] = $this->baselineMetrics($result);
+
+        $cacheSeconds = max(
+            1,
+            min(60, (int) config('nadi-agent.database.cache_seconds', 10))
+        );
+
+        self::$cache[$cacheKey] = [
+            'expires_at' => $now + $cacheSeconds,
+            'result' => $result,
+        ];
+
+        return $result;
+    }
+
+    private function collectConnections(array $connectionNames): array
+    {
         $results = [];
         $upCount = 0;
         $downCount = 0;
@@ -99,6 +142,28 @@ class DatabaseProbe
         }
 
         return $result;
+    }
+
+    private function baselineMetrics(array $result): array
+    {
+        $isSuccessful = $result['status'] === 'ok';
+        $lastSuccessTimestamp = null;
+
+        if ($isSuccessful) {
+            $timestamp = strtotime((string) $result['checked_at']);
+            $lastSuccessTimestamp = $timestamp === false ? null : $timestamp;
+        }
+
+        return [
+            'laravel_db_connection_status' => $isSuccessful ? 1 : 0,
+            'laravel_db_connection_duration_seconds' => round(
+                ((float) $result['latency_ms']) / 1000,
+                6
+            ),
+            'laravel_db_last_success_timestamp' => $lastSuccessTimestamp,
+            'laravel_db_probe_failures_total' => (int) $result['down_count'],
+            'laravel_db_query_success' => $isSuccessful ? 1 : 0,
+        ];
     }
 
     private function checkConnection(string $connectionName): array

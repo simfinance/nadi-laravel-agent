@@ -16,13 +16,14 @@ class DatabaseProbeTest extends TestCase
     {
         config([
             'database.connections' => [
-                'mysql' => [
+                'nadi_matrix_mysql' => [
                     'driver' => 'mysql',
                 ],
-                'reporting' => [
+                'nadi_matrix_reporting' => [
                     'driver' => 'pgsql',
                 ],
             ],
+            'database.default' => 'nadi_matrix_mysql',
         ]);
 
         $mysql = Mockery::mock(Connection::class);
@@ -54,11 +55,11 @@ class DatabaseProbeTest extends TestCase
 
         DB::shouldReceive('connection')
             ->once()
-            ->with('mysql')
+            ->with('nadi_matrix_mysql')
             ->andReturn($mysql);
         DB::shouldReceive('connection')
             ->once()
-            ->with('reporting')
+            ->with('nadi_matrix_reporting')
             ->andReturn($reporting);
 
         $result = (new DatabaseProbe())->check();
@@ -68,21 +69,67 @@ class DatabaseProbeTest extends TestCase
         self::assertSame(2, $result['connection_count']);
         self::assertSame(2, $result['up_count']);
         self::assertSame(0, $result['down_count']);
-        self::assertSame('up', $result['connections']['mysql']['status']);
-        self::assertSame('up', $result['connections']['reporting']['status']);
-        self::assertSame('mysql', $result['connections']['mysql']['driver']);
-        self::assertSame('pgsql', $result['connections']['reporting']['driver']);
-        self::assertIsFloat($result['connections']['mysql']['latency_ms']);
+        self::assertSame('up', $result['connections']['nadi_matrix_mysql']['status']);
+        self::assertSame('up', $result['connections']['nadi_matrix_reporting']['status']);
+        self::assertSame('mysql', $result['connections']['nadi_matrix_mysql']['driver']);
+        self::assertSame('pgsql', $result['connections']['nadi_matrix_reporting']['driver']);
+        self::assertIsFloat($result['connections']['nadi_matrix_mysql']['latency_ms']);
+        self::assertFalse($result['cache_hit']);
+        self::assertSame(1, $result['metrics']['laravel_db_connection_status']);
+        self::assertGreaterThanOrEqual(
+            0,
+            $result['metrics']['laravel_db_connection_duration_seconds']
+        );
+        self::assertNotNull($result['metrics']['laravel_db_last_success_timestamp']);
+        self::assertSame(0, $result['metrics']['laravel_db_probe_failures_total']);
+        self::assertSame(1, $result['metrics']['laravel_db_query_success']);
+    }
+
+    public function test_it_caches_a_recent_database_probe_result(): void
+    {
+        config([
+            'database.connections' => [
+                'nadi_cache_test' => [
+                    'driver' => 'mysql',
+                ],
+            ],
+            'database.default' => 'nadi_cache_test',
+            'nadi-agent.database.cache_seconds' => 10,
+        ]);
+
+        $connection = Mockery::mock(Connection::class);
+        $connection->shouldReceive('getDriverName')
+            ->once()
+            ->andReturn('mysql');
+        $connection->shouldReceive('selectOne')
+            ->once()
+            ->with('SELECT /*+ MAX_EXECUTION_TIME(5000) */ 1 AS nadi_probe')
+            ->andReturn((object) ['nadi_probe' => 1]);
+
+        DB::shouldReceive('connection')
+            ->once()
+            ->with('nadi_cache_test')
+            ->andReturn($connection);
+
+        $probe = new DatabaseProbe();
+        $first = $probe->check();
+        $second = $probe->check();
+
+        self::assertFalse($first['cache_hit']);
+        self::assertTrue($second['cache_hit']);
+        self::assertSame($first['checked_at'], $second['checked_at']);
+        self::assertSame($first['metrics'], $second['metrics']);
     }
 
     public function test_it_reports_failed_connections_without_exposing_exception_messages(): void
     {
         config([
             'database.connections' => [
-                'primary' => [
+                'nadi_failure_test' => [
                     'driver' => 'mysql',
                 ],
             ],
+            'database.default' => 'nadi_failure_test',
         ]);
 
         $connection = Mockery::mock(Connection::class);
@@ -95,7 +142,7 @@ class DatabaseProbeTest extends TestCase
 
         DB::shouldReceive('connection')
             ->once()
-            ->with('primary')
+            ->with('nadi_failure_test')
             ->andReturn($connection);
 
         $result = (new DatabaseProbe())->check();
@@ -104,8 +151,11 @@ class DatabaseProbeTest extends TestCase
         self::assertSame('failed', $result['status']);
         self::assertSame('down', $result['connections_status']);
         self::assertSame(1, $result['down_count']);
-        self::assertSame('down', $result['connections']['primary']['status']);
-        self::assertSame('database_connection_failed', $result['connections']['primary']['error_code']);
+        self::assertSame('down', $result['connections']['nadi_failure_test']['status']);
+        self::assertSame('database_connection_failed', $result['connections']['nadi_failure_test']['error_code']);
+        self::assertSame(0, $result['metrics']['laravel_db_connection_status']);
+        self::assertSame(1, $result['metrics']['laravel_db_probe_failures_total']);
+        self::assertSame(0, $result['metrics']['laravel_db_query_success']);
         self::assertStringNotContainsString('do-not-disclose', $databaseJson);
     }
 
@@ -122,6 +172,7 @@ class DatabaseProbeTest extends TestCase
         self::assertSame('unknown', $result['connections_status']);
         self::assertSame(0, $result['connection_count']);
         self::assertSame([], $result['connections']);
+        self::assertSame(0, $result['metrics']['laravel_db_connection_status']);
     }
 
     public function test_database_failures_are_returned_as_successful_observations_for_central(): void
@@ -157,5 +208,4 @@ class DatabaseProbeTest extends TestCase
         self::assertSame('database_connection_failed', $payload['data']['error_code']);
         self::assertSame('down', $payload['data']['connections']['primary']['status']);
     }
-
 }
