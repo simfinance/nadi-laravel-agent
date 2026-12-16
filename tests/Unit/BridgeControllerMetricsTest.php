@@ -4,6 +4,8 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 
 use Illuminate\Support\Facades\App;
 use Nadi\LaravelAgent\Http\Controllers\BridgeController;
+use Nadi\LaravelAgent\Monitoring\FilesystemProbe;
+use Nadi\LaravelAgent\Monitoring\MetricsRecorder;
 use Orchestra\Testbench\TestCase;
 
 class BridgeControllerMetricsTest extends TestCase
@@ -15,7 +17,10 @@ class BridgeControllerMetricsTest extends TestCase
             'nadi-agent.info.environment' => 'testing',
         ]);
 
-        $response = (new BridgeController())->metrics();
+        $response = (new BridgeController())->metrics(
+            new MetricsRecorder(),
+            new FilesystemProbe()
+        );
         $payload = json_decode($response->getContent(), true, 16, JSON_THROW_ON_ERROR);
 
         self::assertSame(200, $response->getStatusCode());
@@ -41,6 +46,9 @@ class BridgeControllerMetricsTest extends TestCase
             App::version(),
             $payload['data']['metrics']['runtime']['laravel_version']
         );
+        self::assertSame('available', $payload['data']['metrics']['application']['status']);
+        self::assertArrayHasKey('http_requests_total', $payload['data']['metrics']['application']['metrics']);
+        self::assertArrayHasKey('storage', $payload['data']['metrics']);
     }
 
     public function test_it_does_not_expose_environment_or_application_configuration_values(): void
@@ -52,7 +60,10 @@ class BridgeControllerMetricsTest extends TestCase
             'services.example.secret' => 'must-also-not-be-exposed',
         ]);
 
-        $response = (new BridgeController())->metrics();
+        $response = (new BridgeController())->metrics(
+            new MetricsRecorder(),
+            new FilesystemProbe()
+        );
         $body = $response->getContent();
 
         self::assertStringNotContainsString('must-not-be-exposed', $body);

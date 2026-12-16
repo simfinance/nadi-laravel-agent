@@ -7,6 +7,13 @@ use Orchestra\Testbench\TestCase;
 
 class MetricsRecorderTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        @unlink(storage_path('framework/cache/nadi/application-metrics.json'));
+    }
+
     public function test_it_collects_and_resets_application_metrics(): void
     {
         $recorder = new MetricsRecorder();
