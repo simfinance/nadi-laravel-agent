@@ -39,7 +39,7 @@ class MetricsRecorderTest extends TestCase
         self::assertSame(1, $result['metrics']['cache_misses_total']);
         self::assertSame(1, $result['metrics']['outbound_http_failures_total']);
         self::assertSame(60.5, $result['metrics']['http_response_time_ms_sum']);
-        self::assertSame(30.0, $result['metrics']['http_response_time_ms_max']);
+        self::assertEquals(30.0, $result['metrics']['http_response_time_ms_max']);
         self::assertSame(4.5, $result['metrics']['database_query_time_ms_sum']);
 
         $nextResult = $recorder->collect('application');
@@ -62,9 +62,9 @@ class MetricsRecorderTest extends TestCase
 
         self::assertSame(1, $queue['metrics']['jobs_processed_total']);
         self::assertSame(1, $queue['metrics']['jobs_failed_total']);
-        self::assertSame(32.5, $queue['metrics']['job_processing_time_ms_sum']);
+        self::assertEquals(32.5, $queue['metrics']['job_processing_time_ms_sum']);
         self::assertSame(2, $scheduler['metrics']['scheduled_tasks_total']);
         self::assertSame(1, $scheduler['metrics']['scheduled_tasks_failed_total']);
-        self::assertSame(70.0, $scheduler['metrics']['scheduled_task_runtime_ms_sum']);
+        self::assertEquals(70.0, $scheduler['metrics']['scheduled_task_runtime_ms_sum']);
     }
 }

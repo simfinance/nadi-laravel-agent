@@ -4,6 +4,7 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 
 use Nadi\LaravelAgent\Http\Controllers\BridgeController;
 use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
+use Nadi\LaravelAgent\Monitoring\MetricsRecorder;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerHeartbeat;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerInspector;
 use Orchestra\Testbench\TestCase;
@@ -40,22 +41,24 @@ class QueueWorkerInspectorTest extends TestCase
         $heartbeat = new QueueWorkerHeartbeat($activationStateReader);
 
         $heartbeat->record();
-
     }
 
-    public function test_it_returns_a_bounded_queue_response_envelope(): void
+    public function test_it_returns_a_bounded_queue_response_envelope_even_for_unsupported_drivers(): void
     {
         config([
             'queue.default' => 'sync',
         ]);
 
-        $response = (new BridgeController())->queue(new QueueWorkerInspector());
+        $response = (new BridgeController())->queue(
+            new QueueWorkerInspector(),
+            new MetricsRecorder()
+        );
         $payload = json_decode($response->getContent(), true, 16, JSON_THROW_ON_ERROR);
 
-        self::assertSame(501, $response->getStatusCode());
-        self::assertSame(false, $payload['success']);
-        self::assertSame('queue_driver_unsupported', $payload['error']['code']);
-        self::assertSame('queue_monitoring', $payload['error']['capability']);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(true, $payload['success']);
+        self::assertSame('unsupported', $payload['data']['status']);
+        self::assertSame('available', $payload['data']['job_metrics']['status']);
     }
 
     public function test_it_reports_available_when_a_fixture_worker_has_a_fresh_heartbeat(): void
@@ -66,8 +69,7 @@ class QueueWorkerInspectorTest extends TestCase
 
         [$process, $processId, $fixturePath] = $this->startFixtureWorker();
 
-        try
-        {
+        try {
             $this->writeFixtureHeartbeat($processId, now()->toISOString());
 
             $result = (new QueueWorkerInspector())->collect();
@@ -77,9 +79,7 @@ class QueueWorkerInspectorTest extends TestCase
             self::assertSame('fresh', $result['workers']['heartbeat']['status']);
             self::assertSame(1, $result['workers']['heartbeat']['fresh']);
             self::assertSame(0, $result['workers']['heartbeat']['stale']);
-        }
-        finally
-        {
+        } finally {
             $this->stopFixtureWorker($process, $processId, $fixturePath);
         }
     }
@@ -92,8 +92,7 @@ class QueueWorkerInspectorTest extends TestCase
 
         [$process, $processId, $fixturePath] = $this->startFixtureWorker();
 
-        try
-        {
+        try {
             $this->writeFixtureHeartbeat(
                 $processId,
                 now()->subSeconds(600)->toISOString()
@@ -105,9 +104,7 @@ class QueueWorkerInspectorTest extends TestCase
             self::assertSame(1, $result['workers']['running']);
             self::assertSame('stale', $result['workers']['heartbeat']['status']);
             self::assertSame(1, $result['workers']['heartbeat']['stale']);
-        }
-        finally
-        {
+        } finally {
             $this->stopFixtureWorker($process, $processId, $fixturePath);
         }
     }
@@ -124,8 +121,7 @@ class QueueWorkerInspectorTest extends TestCase
         {
             protected function readProcFile(string $path): string|false
             {
-                if (str_ends_with($path, DIRECTORY_SEPARATOR . 'self' . DIRECTORY_SEPARATOR . 'cmdline'))
-                {
+                if (str_ends_with($path, DIRECTORY_SEPARATOR . 'self' . DIRECTORY_SEPARATOR . 'cmdline')) {
                     return false;
                 }
 
@@ -133,13 +129,10 @@ class QueueWorkerInspectorTest extends TestCase
             }
         };
 
-        try
-        {
+        try {
             $this->expectException(\RuntimeException::class);
             $inspector->collect();
-        }
-        finally
-        {
+        } finally {
             @unlink($procRoot . DIRECTORY_SEPARATOR . 'self' . DIRECTORY_SEPARATOR . 'cmdline');
             @rmdir($procRoot . DIRECTORY_SEPARATOR . 'self');
             @rmdir($procRoot);
@@ -171,8 +164,7 @@ class QueueWorkerInspectorTest extends TestCase
             base_path()
         );
 
-        if (! is_resource($process))
-        {
+        if (! is_resource($process)) {
             @unlink($fixturePath);
             self::fail('Unable to start fixture queue worker process.');
         }
@@ -184,8 +176,7 @@ class QueueWorkerInspectorTest extends TestCase
         $status = proc_get_status($process);
         $processId = (int) ($status['pid'] ?? 0);
 
-        if ($processId < 1)
-        {
+        if ($processId < 1) {
             proc_terminate($process);
             proc_close($process);
             @unlink($fixturePath);
@@ -201,8 +192,7 @@ class QueueWorkerInspectorTest extends TestCase
     {
         $directory = storage_path('framework/cache/nadi/queue-heartbeats');
 
-        if (! is_dir($directory))
-        {
+        if (! is_dir($directory)) {
             mkdir($directory, 0755, true);
         }
 
@@ -223,8 +213,7 @@ class QueueWorkerInspectorTest extends TestCase
 
         $status = proc_get_status($process);
 
-        if ($status['running'])
-        {
+        if ($status['running']) {
             proc_terminate($process);
         }
 

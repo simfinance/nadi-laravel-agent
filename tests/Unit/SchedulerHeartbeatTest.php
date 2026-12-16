@@ -4,6 +4,7 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 
 use Nadi\LaravelAgent\Http\Controllers\BridgeController;
 use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
+use Nadi\LaravelAgent\Monitoring\MetricsRecorder;
 use Nadi\LaravelAgent\Monitoring\SchedulerHeartbeat;
 use Nadi\LaravelAgent\NadiAgentServiceProvider;
 use Illuminate\Console\Events\CommandFinished;
@@ -67,7 +68,7 @@ class SchedulerHeartbeatTest extends TestCase
     public function test_scheduler_endpoint_returns_the_heartbeat_envelope(): void
     {
         $heartbeat = new SchedulerHeartbeat(new ActivationStateReader());
-        $response = (new BridgeController())->scheduler($heartbeat);
+        $response = (new BridgeController())->scheduler($heartbeat, new MetricsRecorder());
         $payload = json_decode($response->getContent(), true, 16, JSON_THROW_ON_ERROR);
 
         self::assertSame(200, $response->getStatusCode());
