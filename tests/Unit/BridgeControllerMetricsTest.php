@@ -49,6 +49,7 @@ class BridgeControllerMetricsTest extends TestCase
         self::assertSame('available', $payload['data']['metrics']['application']['status']);
         self::assertArrayHasKey('http_requests_total', $payload['data']['metrics']['application']['metrics']);
         self::assertArrayHasKey('storage', $payload['data']['metrics']);
+        self::assertSame('available', $payload['data']['metrics']['cache']['status']);
     }
 
     public function test_it_does_not_expose_environment_or_application_configuration_values(): void

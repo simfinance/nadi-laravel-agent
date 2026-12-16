@@ -6,7 +6,6 @@ use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\CommandFinished;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
@@ -225,19 +224,8 @@ class NadiAgentServiceProvider extends ServiceProvider
     {
         $enabled = (bool) config(
             'cache.stores.' . config('cache.default') . '.events',
-            false
+            true
         );
-
-        try {
-            $repository = Cache::store();
-
-            if (method_exists($repository, 'enableEvents')) {
-                $repository->enableEvents();
-                $enabled = true;
-            }
-        } catch (Throwable) {
-            // Cache event instrumentation is optional for unsupported stores.
-        }
 
         config([
             'nadi-agent.metrics.cache_events_enabled' => $enabled,
