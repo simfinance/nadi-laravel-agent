@@ -2,115 +2,110 @@
 
 namespace Nadi\LaravelAgent\Monitoring;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class DatabaseProbe
 {
-    private const CACHE_KEY = 'nadi-agent:database-probe:v1';
-
     public function check(): array
     {
-        $cacheSeconds = max(
-            0,
-            (int) config('nadi-agent.database.cache_seconds', 10)
-        );
+        $connections = config('database.connections', []);
+        $connectionNames = array_keys(is_array($connections) ? $connections : []);
 
-        if ($cacheSeconds > 0)
-        {
-            try
-            {
-                $cached = Cache::get(self::CACHE_KEY);
+        if ($connectionNames === []) {
+            $defaultConnection = config('database.default');
 
-                if (is_array($cached))
-                {
-                    $cached['cache_hit'] = true;
-
-                    return $cached;
-                }
-            }
-            catch (Throwable)
-            {
-                // A cache outage must not prevent the database probe.
+            if (is_string($defaultConnection) && $defaultConnection !== '') {
+                $connectionNames[] = $defaultConnection;
             }
         }
 
+        $results = [];
+        $upCount = 0;
+        $downCount = 0;
+
+        foreach ($connectionNames as $connectionName) {
+            $result = $this->checkConnection((string) $connectionName);
+            $results[$connectionName] = $result;
+
+            if ($result['status'] === 'up') {
+                $upCount++;
+            } else {
+                $downCount++;
+            }
+        }
+
+        if ($connectionNames === []) {
+            $status = 'unknown';
+        } elseif ($downCount === 0) {
+            $status = 'up';
+        } elseif ($upCount === 0) {
+            $status = 'down';
+        } else {
+            $status = 'degraded';
+        }
+
+        return [
+            'status' => $status,
+            'connection_count' => count($connectionNames),
+            'up_count' => $upCount,
+            'down_count' => $downCount,
+            'checked_at' => now()->toISOString(),
+            'connections' => $results,
+        ];
+    }
+
+    private function checkConnection(string $connectionName): array
+    {
         $startedAt = microtime(true);
+        $checkedAt = now()->toISOString();
 
-        try
-        {
-            $connection = DB::connection();
+        try {
+            $connection = DB::connection($connectionName);
             $driver = $connection->getDriverName();
+            $connection->selectOne('SELECT 1 AS nadi_probe');
 
-            if ($driver === 'mysql')
-            {
-                $connection->selectOne(
-                    'SELECT /*+ MAX_EXECUTION_TIME(5000) */ 1 AS nadi_probe'
-                );
-            }
-            elseif ($driver === 'pgsql')
-            {
-                $connection->transaction(function () use ($connection): void
-                {
-                    $connection->statement(
-                        "SET LOCAL statement_timeout = '5000ms'"
-                    );
-                    $connection->selectOne('SELECT 1 AS nadi_probe');
-                });
-            }
-            elseif ($driver === 'sqlite')
-            {
-                $connection->selectOne('SELECT 1 AS nadi_probe');
-            }
-            else
-            {
-                return $this->failure(
-                    'unsupported_database_driver',
-                    $startedAt
-                );
-            }
-
-            $result = [
-                'status' => 'ok',
+            return [
+                'status' => 'up',
                 'driver' => $driver,
                 'latency_ms' => $this->elapsedMilliseconds($startedAt),
-                'checked_at' => now()->toISOString(),
-                'cache_hit' => false,
+                'checked_at' => $checkedAt,
             ];
-
-            if ($cacheSeconds > 0)
-            {
-                try
-                {
-                    Cache::put(self::CACHE_KEY, $result, $cacheSeconds);
-                }
-                catch (Throwable)
-                {
-                    // Cache persistence is best-effort; the probe result remains valid.
-                }
-            }
-
-            return $result;
-        }
-        catch (Throwable)
-        {
-            return $this->failure(
-                'database_connection_failed',
-                $startedAt
-            );
+        } catch (Throwable $exception) {
+            return [
+                'status' => 'down',
+                'driver' => $this->configuredDriver($connectionName),
+                'latency_ms' => $this->elapsedMilliseconds($startedAt),
+                'checked_at' => $checkedAt,
+                'error_code' => $this->errorCode($exception),
+            ];
         }
     }
 
-    private function failure(string $code, float $startedAt): array
+    private function configuredDriver(string $connectionName): ?string
     {
-        return [
-            'status' => 'failed',
-            'error_code' => $code,
-            'latency_ms' => $this->elapsedMilliseconds($startedAt),
-            'checked_at' => now()->toISOString(),
-            'cache_hit' => false,
-        ];
+        $driver = config('database.connections.' . $connectionName . '.driver');
+
+        return is_string($driver) && $driver !== ''
+            ? $driver
+            : null;
+    }
+
+    private function errorCode(Throwable $exception): string
+    {
+        $current = $exception;
+
+        while ($current !== null) {
+            $code = strtoupper((string) $current->getCode());
+
+            if (preg_match('/^[A-Z0-9]{5}$/D', $code) === 1) {
+                return 'sqlstate_' . strtolower($code);
+            }
+
+            $current = $current->getPrevious();
+        }
+
+        return 'database_connection_failed';
     }
 
     private function elapsedMilliseconds(float $startedAt): float

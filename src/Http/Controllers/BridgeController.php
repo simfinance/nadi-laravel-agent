@@ -49,13 +49,7 @@ class BridgeController extends Controller
 
     public function database(DatabaseProbe $databaseProbe): JsonResponse
     {
-        $result = $databaseProbe->check();
-        $statusCode = $result['status'] === 'ok' ? 200 : 503;
-
-        return response()->json([
-            'success' => $result['status'] === 'ok',
-            'data' => $result,
-        ], $statusCode);
+        return $this->success($databaseProbe->check());
     }
 
     public function queue(QueueWorkerInspector $queueWorkerInspector): JsonResponse
@@ -75,7 +69,7 @@ class BridgeController extends Controller
             }
 
             return $this->success($data);
-        } catch (\Throwable) {
+        } catch (\\Throwable) {
             return response()->json([
                 'success' => false,
                 'error' => [
