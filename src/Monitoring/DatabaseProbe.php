@@ -109,7 +109,21 @@ class DatabaseProbe
         try {
             $connection = DB::connection($connectionName);
             $driver = $connection->getDriverName();
-            $connection->selectOne('SELECT 1 AS nadi_probe');
+
+            if ($driver === 'mysql') {
+                $connection->selectOne(
+                    'SELECT /*+ MAX_EXECUTION_TIME(5000) */ 1 AS nadi_probe'
+                );
+            } elseif ($driver === 'pgsql') {
+                $connection->transaction(function () use ($connection): void {
+                    $connection->statement(
+                        "SET LOCAL statement_timeout = '5000ms'"
+                    );
+                    $connection->selectOne('SELECT 1 AS nadi_probe');
+                });
+            } else {
+                $connection->selectOne('SELECT 1 AS nadi_probe');
+            }
 
             return [
                 'status' => 'up',

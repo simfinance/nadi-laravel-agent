@@ -38,6 +38,15 @@ class DatabaseProbeTest extends TestCase
         $reporting->shouldReceive('getDriverName')
             ->once()
             ->andReturn('pgsql');
+        $reporting->shouldReceive('transaction')
+            ->once()
+            ->andReturnUsing(function (callable $callback): mixed {
+                return $callback();
+            });
+        $reporting->shouldReceive('statement')
+            ->once()
+            ->with("SET LOCAL statement_timeout = '5000ms'")
+            ->andReturn(true);
         $reporting->shouldReceive('selectOne')
             ->once()
             ->with('SELECT 1 AS nadi_probe')
