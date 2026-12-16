@@ -98,8 +98,10 @@ class BridgeActivationGateTest extends TestCase
         $this->app->instance(ActivationStateReader::class, $activationStateReader);
 
         $queueResponse = $this->requestBridgeEndpoint('/_nadi/v1/queue');
-        $queueResponse->assertStatus(501);
-        $queueResponse->assertJsonPath('error.code', 'queue_driver_unsupported');
+        $queueResponse->assertOk();
+        $queueResponse->assertJsonPath('success', true);
+        $queueResponse->assertJsonPath('data.status', 'unsupported');
+        $queueResponse->assertJsonPath('data.job_metrics.status', 'available');
 
         $schedulerResponse = $this->requestBridgeEndpoint('/_nadi/v1/scheduler');
         $schedulerResponse->assertOk();
