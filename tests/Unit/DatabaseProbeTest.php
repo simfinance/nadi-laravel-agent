@@ -53,7 +53,8 @@ class DatabaseProbeTest extends TestCase
 
         $result = (new DatabaseProbe())->check();
 
-        self::assertSame('up', $result['status']);
+        self::assertSame('ok', $result['status']);
+        self::assertSame('up', $result['connections_status']);
         self::assertSame(2, $result['connection_count']);
         self::assertSame(2, $result['up_count']);
         self::assertSame(0, $result['down_count']);
@@ -90,7 +91,8 @@ class DatabaseProbeTest extends TestCase
         $result = (new DatabaseProbe())->check();
         $databaseJson = json_encode($result, JSON_THROW_ON_ERROR);
 
-        self::assertSame('down', $result['status']);
+        self::assertSame('failed', $result['status']);
+        self::assertSame('down', $result['connections_status']);
         self::assertSame(1, $result['down_count']);
         self::assertSame('down', $result['connections']['primary']['status']);
         self::assertSame('database_connection_failed', $result['connections']['primary']['error_code']);
@@ -106,7 +108,8 @@ class DatabaseProbeTest extends TestCase
 
         $result = (new DatabaseProbe())->check();
 
-        self::assertSame('unknown', $result['status']);
+        self::assertSame('failed', $result['status']);
+        self::assertSame('unknown', $result['connections_status']);
         self::assertSame(0, $result['connection_count']);
         self::assertSame([], $result['connections']);
     }
