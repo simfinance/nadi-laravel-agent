@@ -124,23 +124,22 @@ class InstallCommand extends Command
                 $applicationManifest,
                 $applicationTargets,
                 $result['php_fpm_identities'],
-                config('nadi-agent.central_source_ips', []),
-                fn (): string => (string) $this->secret('Enter the one-time NADI enrollment token')
+                config('nadi-agent.central_source_ips', [])
             );
         }
         catch (Throwable $exception)
         {
             $this->error($exception->getMessage());
-            $this->warn('Check the reported provisioning phase before retrying. Do not reuse an enrollment token when the Central outcome is unknown.');
+            $this->warn('Check the reported provisioning phase before retrying. If registration status is unknown, reconcile the Agent record in Central first.');
 
             return self::FAILURE;
         }
 
         $this->line('<fg=green>PASS</> agent_installation');
-        $this->line('<fg=green>PASS</> agent_enrollment');
+        $this->line('<fg=green>PASS</> agent_registration');
         $this->line('<fg=green>PASS</> agent_service_activation');
         $this->info(sprintf(
-            'NADI Agent %s enrolled with %d application(s). Control Poll is enabled; monitoring remains subject to Central approval and a valid acknowledged Activation Grant.',
+            'NADI Agent %s registered with %d application(s). The Agent will wait for Central admin approval before sending monitoring telemetry.',
             $provisioned['agent_version'],
             $provisioned['application_count']
         ));

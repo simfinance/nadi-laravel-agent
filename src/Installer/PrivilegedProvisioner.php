@@ -79,8 +79,6 @@ class PrivilegedProvisioner
         $process = new Process($this->sudoAuthorizationCommand($interactive));
         $process->setTimeout(120);
         $process->setEnv([
-            'NADI_ENROLLMENT_TOKEN' => false,
-            'NADI_AGENT_TOKEN' => false,
         ]);
 
         if ($interactive) {
@@ -123,8 +121,7 @@ class PrivilegedProvisioner
         array $applicationManifest,
         array $applicationTargets,
         array $runtimeIdentities,
-        array $centralSourceIps,
-        callable $enrollmentTokenProvider
+        array $centralSourceIps
     ): array {
         $this->assertAvailable();
         $this->authorizePrivilegedAccess();
@@ -290,7 +287,6 @@ class PrivilegedProvisioner
                 JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
             )
         );
-        $enrollmentToken = null;
         $enrollmentPayload = null;
 
         $this->assertCentralSourceIps($centralSourceIps);
@@ -320,18 +316,8 @@ class PrivilegedProvisioner
             }
 
             if ($freshInstall) {
-                $enrollmentToken = $enrollmentTokenProvider();
-
-                if (
-                    ! is_string($enrollmentToken)
-                    || ! preg_match('/^nadi_enroll_[a-f0-9]{64}$/D', $enrollmentToken)
-                ) {
-                    throw new RuntimeException('A valid one-time NADI enrollment token is required.');
-                }
-
                 $enrollmentPayload = [
                     'manifest_base64' => $enrollmentManifestBase64,
-                    'token' => $enrollmentToken,
                 ];
 
                 $enrolled = $this->invokeOperation([
@@ -364,16 +350,6 @@ class PrivilegedProvisioner
 
             return $started;
         } finally {
-            if (function_exists('sodium_memzero')) {
-                if (is_string($enrollmentToken)) {
-                    sodium_memzero($enrollmentToken);
-                }
-
-                if (is_array($enrollmentPayload) && isset($enrollmentPayload['token'])) {
-                    sodium_memzero($enrollmentPayload['token']);
-                }
-            }
-
             unset($enrollmentPayload, $enrollmentManifestBase64, $releasePayload);
         }
     }
