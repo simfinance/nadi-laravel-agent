@@ -163,6 +163,8 @@ class PrivilegedProvisioner
         }
 
         $identityByKey = [];
+        $seenUIDs = [];
+        $seenGIDs = [];
 
         foreach ($runtimeIdentities as $identity) {
             if (
@@ -186,6 +188,8 @@ class PrivilegedProvisioner
             }
 
             $identityByKey[$key] = $identity;
+            $seenUIDs[$identity['uid']] = true;
+            $seenGIDs[$identity['gid']] = true;
         }
 
         $manifestByKey = [];
