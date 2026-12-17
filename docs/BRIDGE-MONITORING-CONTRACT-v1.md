@@ -89,6 +89,27 @@ The Bridge implements the following bounded baseline. It contains only runtime f
 
 The application metrics group includes the aggregated `exceptions_total` counter and an optional `custom_metrics` gauge map. Custom metric names must be listed in `nadi-agent.metrics.custom_metric_names`; at most 64 valid names are accepted, values must be finite numbers, and labels are not accepted. The latest gauge value is retained between collections. Do not expose request URLs, request bodies, SQL text, stack traces, environment variables, arbitrary config, or user identifiers.
 
+### Application events
+
+`GET /events` returns a bounded event buffer:
+
+```json
+{
+    "status": "available",
+    "events": [
+        {
+            "timestamp": "2026-12-17T00:00:00Z",
+            "event_type": "application_exception",
+            "severity": "error"
+        }
+    ],
+    "dropped_total": 0,
+    "collected_at": "2026-12-17T00:00:01Z"
+}
+```
+
+The event types are fixed: `http_5xx_response`, `application_exception`, `queue_job_failed`, `scheduled_task_failed`, and `outbound_http_failure`. The Bridge retains at most 100 events; when older events are evicted, `dropped_total` reports the count. Event records contain no exception message, stack trace, request payload, URL, job payload, or arbitrary labels. The Agent normalizes each event and forwards it through Central's `application_events` stream to Loki.
+
 ## 4. Queue data object
 
 The Bridge now implements process inspection plus a Laravel queue-loop heartbeat. The response is bounded and contains no process command lines, job payloads, queue contents, credentials, or configured worker counts.
