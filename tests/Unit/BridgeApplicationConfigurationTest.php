@@ -47,11 +47,6 @@ class BridgeApplicationConfigurationTest extends TestCase
 
         self::assertIsArray($configuration);
         self::assertSame(true, $configuration['enabled']);
-        self::assertSame(['203.0.113.10'], $configuration['allowed_ips']);
-        self::assertSame(
-            '/var/lib/nadi-bridge/123e4567-e89b-42d3-a456-426614174000/credential',
-            $configuration['credential_file']
-        );
         self::assertSame(
             '123e4567-e89b-42d3-a456-426614174000',
             $configuration['activation_application_id']
@@ -91,27 +86,7 @@ class BridgeApplicationConfigurationTest extends TestCase
         );
     }
 
-    public function test_it_denies_a_configuration_with_an_empty_allowlist(): void
-    {
-        $configuration = $this->validConfiguration();
-        $configuration['allowed_ips'] = [];
-        $this->writeConfiguration($configuration);
 
-        self::assertNull(
-            $this->reader()->load($this->basePath, $this->effectiveGid)
-        );
-    }
-
-    public function test_it_denies_a_configuration_with_a_caller_selected_credential_path(): void
-    {
-        $configuration = $this->validConfiguration();
-        $configuration['credential_file'] = '/tmp/other-application-credential';
-        $this->writeConfiguration($configuration);
-
-        self::assertNull(
-            $this->reader()->load($this->basePath, $this->effectiveGid)
-        );
-    }
 
     public function test_it_denies_a_symlinked_configuration_file(): void
     {
@@ -162,8 +137,6 @@ class BridgeApplicationConfigurationTest extends TestCase
             'enabled' => true,
             'application_id' => '123e4567-e89b-42d3-a456-426614174000',
             'application_key' => 'application-production-1',
-            'allowed_ips' => ['203.0.113.10'],
-            'credential_file' => '/var/lib/nadi-bridge/123e4567-e89b-42d3-a456-426614174000/credential',
             'activation_state_file' => '/run/nadi/bridge-state/123e4567-e89b-42d3-a456-426614174000.json',
         ];
     }

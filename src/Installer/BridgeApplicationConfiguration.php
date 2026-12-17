@@ -57,8 +57,6 @@ class BridgeApplicationConfiguration
 
             return [
                 'enabled' => $configuration['enabled'],
-                'allowed_ips' => $configuration['allowed_ips'],
-                'credential_file' => $configuration['credential_file'],
                 'activation_state_file' => $configuration['activation_state_file'],
                 'activation_application_id' => $configuration['application_id'],
                 'activation_application_key' => $configuration['application_key'],
@@ -200,8 +198,6 @@ class BridgeApplicationConfiguration
             'enabled',
             'application_id',
             'application_key',
-            'allowed_ips',
-            'credential_file',
             'activation_state_file',
         ];
 
@@ -225,28 +221,10 @@ class BridgeApplicationConfiguration
             )
             || ! is_string($configuration['application_key'] ?? null)
             || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $configuration['application_key'])
-            || ! is_array($configuration['allowed_ips'] ?? null)
-            || ! array_is_list($configuration['allowed_ips'])
-            || count($configuration['allowed_ips']) < 1
-            || count($configuration['allowed_ips']) > 16
-            || $configuration['credential_file'] !== '/var/lib/nadi-bridge/' . $applicationId . '/credential'
             || $configuration['activation_state_file'] !== '/run/nadi/bridge-state/' . $applicationId . '.json'
         ) {
             throw new RuntimeException('Managed Bridge configuration values are invalid.');
         }
 
-        $seenAddresses = [];
-
-        foreach ($configuration['allowed_ips'] as $address) {
-            if (
-                ! is_string($address)
-                || filter_var($address, FILTER_VALIDATE_IP) === false
-                || isset($seenAddresses[$address])
-            ) {
-                throw new RuntimeException('Managed Bridge source-IP allowlist is invalid.');
-            }
-
-            $seenAddresses[$address] = true;
-        }
     }
 }
