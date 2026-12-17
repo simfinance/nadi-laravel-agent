@@ -13,8 +13,6 @@ class AuthorizeNadiRequestTest extends TestCase
     {
         config([
             'nadi-agent.enabled' => true,
-            'nadi-agent.allowed_ips' => [],
-            'nadi-agent.credential_file' => null,
         ]);
 
         $request = Request::create(

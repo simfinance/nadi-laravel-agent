@@ -8,10 +8,6 @@ use Orchestra\Testbench\TestCase;
 
 class BridgeActivationGateTest extends TestCase
 {
-    private string $credentialDirectory;
-
-    private string $credentialPath;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -23,24 +19,8 @@ class BridgeActivationGateTest extends TestCase
             $provider->boot();
         }
 
-        $this->credentialDirectory = sys_get_temp_dir()
-            . DIRECTORY_SEPARATOR
-            . 'nadi-bridge-auth-'
-            . bin2hex(random_bytes(8));
-
-        mkdir($this->credentialDirectory, 0700, true);
-
-        $this->credentialPath = $this->credentialDirectory
-            . DIRECTORY_SEPARATOR
-            . 'application-credential';
-
-        file_put_contents($this->credentialPath, 'test-central-issued-credential');
-        chmod($this->credentialPath, 0600);
-
         config([
             'nadi-agent.enabled' => true,
-            'nadi-agent.allowed_ips' => ['127.0.0.1'],
-            'nadi-agent.credential_file' => $this->credentialPath,
             'nadi-agent.activation_state_file' => null,
             'nadi-agent.activation_application_id' => null,
             'nadi-agent.activation_application_key' => null,
@@ -48,22 +28,7 @@ class BridgeActivationGateTest extends TestCase
         ]);
     }
 
-    protected function tearDown(): void
-    {
-        if (isset($this->credentialPath) && is_file($this->credentialPath))
-        {
-            @unlink($this->credentialPath);
-        }
-
-        if (isset($this->credentialDirectory) && is_dir($this->credentialDirectory))
-        {
-            @rmdir($this->credentialDirectory);
-        }
-
-        parent::tearDown();
-    }
-
-    public function test_every_bridge_monitoring_endpoint_is_blocked_without_an_active_grant(): void
+    public function test_every_bridge_monitoring_endpoint_is_blocked_before_admin_approval(): void
     {
         foreach ([
             '/_nadi/v1/health',
@@ -82,7 +47,7 @@ class BridgeActivationGateTest extends TestCase
         }
     }
 
-    public function test_queue_and_scheduler_endpoints_are_reachable_only_after_their_grants_allow_them(): void
+    public function test_queue_and_scheduler_endpoints_are_reachable_only_after_admin_approval(): void
     {
         $activationStateReader = $this->createMock(ActivationStateReader::class);
         $activationStateReader
@@ -116,7 +81,6 @@ class BridgeActivationGateTest extends TestCase
                 'REMOTE_ADDR' => '127.0.0.1',
             ])
             ->withHeaders([
-                'Authorization' => 'Bearer test-central-issued-credential',
                 'Accept' => 'application/json',
             ])
             ->getJson($path);

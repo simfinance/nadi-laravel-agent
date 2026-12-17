@@ -3,19 +3,7 @@
 return [
     'central_url' => 'https://nadi.pesantrenalirsyad.org',
 
-    'central_source_ips' => [
-        '172.16.222.55',
-    ],
-
     'release_manifest_url' => 'https://nadi.pesantrenalirsyad.org/api/v1/nadi/releases/manifest',
-
-    'activation_key_id' => 'nadi-central-2026-01',
-
-    'activation_public_key' => is_file(dirname(__DIR__) . '/resources/agent/activation-public.pem')
-        ? (string) file_get_contents(dirname(__DIR__) . '/resources/agent/activation-public.pem')
-        : '',
-
-    'activation_public_key_fingerprint' => '160a8cfa0ebe7b109230a6c15c8f3aa7fc0bfa4f8cdb1239de9bb8dee348ba25',
 
     'agent_version' => '0.7.0',
 
@@ -46,10 +34,6 @@ return [
         'middleware' => ['api'],
         'throttle' => '60,1',
     ],
-
-    'allowed_ips' => [],
-
-    'credential_file' => null,
 
     'activation_state_file' => null,
 

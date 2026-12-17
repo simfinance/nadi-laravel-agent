@@ -124,7 +124,7 @@ class InstallCommand extends Command
                 $applicationManifest,
                 $applicationTargets,
                 $result['php_fpm_identities'],
-                config('nadi-agent.central_source_ips', [])
+                []
             );
         }
         catch (Throwable $exception)
