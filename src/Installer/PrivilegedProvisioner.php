@@ -27,7 +27,10 @@ class PrivilegedProvisioner
     public function assertAvailable(): void
     {
         $this->assertDeploymentUser();
-        $this->trustedSudoPath();
+
+        if (! $this->isRunningAsRoot()) {
+            $this->trustedSudoPath();
+        }
     }
 
     private function assertDeploymentUser(): void
@@ -68,6 +71,10 @@ class PrivilegedProvisioner
 
     private function authorizePrivilegedAccess(): void
     {
+        if ($this->isRunningAsRoot()) {
+            return;
+        }
+
         $interactive = function_exists('stream_isatty')
             && defined('STDIN')
             && defined('STDOUT')
@@ -105,6 +112,13 @@ class PrivilegedProvisioner
     private function invocationCommand(): array
     {
         $this->assertDeploymentUser();
+
+        if ($this->isRunningAsRoot()) {
+            return [
+                $this->helperPath,
+                '--request-stdin',
+            ];
+        }
 
         return [
             $this->trustedSudoPath(),
@@ -406,6 +420,37 @@ class PrivilegedProvisioner
         string $temporaryPath,
         string $destinationPath
     ): void {
+        if ($this->isRunningAsRoot()) {
+            $parentDirectory = dirname($destinationDirectory);
+
+            if (! is_dir($parentDirectory) && ! mkdir($parentDirectory, 0755, true) && ! is_dir($parentDirectory)) {
+                throw new RuntimeException('Unable to create the NADI provisioning directory parent.');
+            }
+
+            if (! is_dir($destinationDirectory) && ! mkdir($destinationDirectory, 0755) && ! is_dir($destinationDirectory)) {
+                throw new RuntimeException('Unable to create the NADI provisioning directory.');
+            }
+
+            if (is_link($destinationDirectory)) {
+                throw new RuntimeException('NADI provisioning directory must not be a symbolic link.');
+            }
+
+            if (! copy($sourcePath, $temporaryPath)) {
+                throw new RuntimeException('Unable to copy the NADI provisioning helper.');
+            }
+
+            if (! chmod($temporaryPath, 0755)) {
+                @unlink($temporaryPath);
+                throw new RuntimeException('Unable to set NADI provisioning helper permissions.');
+            }
+
+            if (! rename($temporaryPath, $destinationPath)) {
+                @unlink($temporaryPath);
+                throw new RuntimeException('Unable to install the NADI provisioning helper.');
+            }
+
+            return;
+        }
         $parentMetadata = new Process([
             $this->trustedSudoPath(),
             '-n',
