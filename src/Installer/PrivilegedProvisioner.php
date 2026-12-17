@@ -163,8 +163,6 @@ class PrivilegedProvisioner
         }
 
         $identityByKey = [];
-        $seenUIDs = [];
-        $seenGIDs = [];
 
         foreach ($runtimeIdentities as $identity) {
             if (
@@ -182,15 +180,12 @@ class PrivilegedProvisioner
 
             if (
                 isset($identityByKey[$key])
-                || isset($seenUIDs[$identity['uid']])
-                || isset($seenGIDs[$identity['gid']])
+
             ) {
-                throw new RuntimeException('Application runtime identities must have unique application keys, UIDs, and GIDs for per-application configuration isolation.');
+                throw new RuntimeException('Application runtime identities must have unique application keys.');
             }
 
             $identityByKey[$key] = $identity;
-            $seenUIDs[$identity['uid']] = true;
-            $seenGIDs[$identity['gid']] = true;
         }
 
         $manifestByKey = [];
