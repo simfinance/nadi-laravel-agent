@@ -13,7 +13,7 @@ class ActivationStateReader
 
     private const MAXIMUM_CLOCK_SKEW = 30;
 
-    private const ALLOWED_GRANT_CAPABILITIES = [
+    private const ALLOWED_CAPABILITIES = [
         'server_metrics',
         'application_metrics',
         'database_monitoring',
@@ -23,7 +23,7 @@ class ActivationStateReader
         'application_logs',
     ];
 
-    private const GRANT_TO_BRIDGE_CAPABILITIES = [
+    private const CAPABILITY_ENDPOINTS = [
         'application_metrics' => ['health', 'metrics', 'info'],
         'database_monitoring' => ['database'],
         'queue_monitoring' => ['queue'],
@@ -192,7 +192,6 @@ class ActivationStateReader
             'application_key',
             'activation_state',
             'monitoring_enabled',
-            'grant_acknowledged',
             'capabilities',
             'observed_at',
             'valid_until',
@@ -212,10 +211,9 @@ class ActivationStateReader
             || ($state['application_key'] ?? null) !== $expectedApplicationKey
             || ($state['activation_state'] ?? null) !== 'active'
             || ($state['monitoring_enabled'] ?? null) !== true
-            || ($state['grant_acknowledged'] ?? null) !== true
             || ! is_array($state['capabilities'] ?? null)
             || ! array_is_list($state['capabilities'])
-            || ! $this->grantAllowsBridgeCapability($state['capabilities'], $capability)
+            || ! $this->capabilityAllowsBridgeEndpoint($state['capabilities'], $capability)
         ) {
             return false;
         }
@@ -223,7 +221,7 @@ class ActivationStateReader
         foreach ($state['capabilities'] as $stateCapability) {
             if (
                 ! is_string($stateCapability)
-                || ! in_array($stateCapability, self::ALLOWED_GRANT_CAPABILITIES, true)
+                || ! in_array($stateCapability, self::ALLOWED_CAPABILITIES, true)
             ) {
                 return false;
             }
@@ -250,17 +248,16 @@ class ActivationStateReader
             && ($validUntilTimestamp - $observedTimestamp) <= self::MAXIMUM_ASSERTION_LIFETIME;
     }
 
-
-    private function grantAllowsBridgeCapability(array $grantCapabilities, string $bridgeCapability): bool
+    private function capabilityAllowsBridgeEndpoint(array $capabilities, string $bridgeCapability): bool
     {
-        foreach ($grantCapabilities as $grantCapability) {
-            if (! is_string($grantCapability)) {
+        foreach ($capabilities as $capability) {
+            if (! is_string($capability)) {
                 return false;
             }
 
-            $bridgeCapabilities = self::GRANT_TO_BRIDGE_CAPABILITIES[$grantCapability] ?? [];
+            $endpoints = self::CAPABILITY_ENDPOINTS[$capability] ?? [];
 
-            if (in_array($bridgeCapability, $bridgeCapabilities, true)) {
+            if (in_array($bridgeCapability, $endpoints, true)) {
                 return true;
             }
         }

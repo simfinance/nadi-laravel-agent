@@ -78,10 +78,10 @@ class ActivationStateReaderTest extends TestCase
         );
     }
 
-    public function test_it_denies_a_state_without_grant_acknowledgement(): void
+    public function test_it_denies_a_state_when_monitoring_is_disabled(): void
     {
         $state = $this->activeState();
-        $state['grant_acknowledged'] = false;
+        $state['monitoring_enabled'] = false;
 
         self::assertFalse(
             $this->validateState($state, 'health')
@@ -99,7 +99,7 @@ class ActivationStateReaderTest extends TestCase
         );
     }
 
-    public function test_application_metrics_grant_allows_health_metrics_and_info(): void
+    public function test_application_metrics_capability_allows_health_metrics_and_info(): void
     {
         $state = $this->activeState();
         $state['capabilities'] = ['application_metrics'];
@@ -148,7 +148,7 @@ class ActivationStateReaderTest extends TestCase
         self::assertFalse($this->validateState($state, 'database'));
     }
 
-    public function test_server_metrics_grant_does_not_authorize_a_bridge_endpoint(): void
+    public function test_server_metrics_capability_does_not_authorize_a_bridge_endpoint(): void
     {
         $state = $this->activeState();
         $state['capabilities'] = ['server_metrics'];
@@ -157,7 +157,7 @@ class ActivationStateReaderTest extends TestCase
         self::assertFalse($this->validateState($state, 'database'));
     }
 
-    public function test_it_denies_unknown_central_grant_capabilities(): void
+    public function test_it_denies_unknown_capabilities(): void
     {
         $state = $this->activeState();
         $state['capabilities'] = ['application_metrics', 'unknown_capability'];
@@ -190,7 +190,6 @@ class ActivationStateReaderTest extends TestCase
             'application_key' => 'example-production-abc123',
             'activation_state' => 'active',
             'monitoring_enabled' => true,
-            'grant_acknowledged' => true,
             'capabilities' => ['application_metrics', 'database_monitoring'],
             'observed_at' => gmdate(DATE_ATOM, $now),
             'valid_until' => gmdate(DATE_ATOM, $now + 120),
