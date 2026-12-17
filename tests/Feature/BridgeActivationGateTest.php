@@ -33,6 +33,7 @@ class BridgeActivationGateTest extends TestCase
         foreach ([
             '/_nadi/v1/health',
             '/_nadi/v1/metrics',
+            '/_nadi/v1/events',
             '/_nadi/v1/database',
             '/_nadi/v1/queue',
             '/_nadi/v1/scheduler',

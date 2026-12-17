@@ -6,6 +6,10 @@ use Throwable;
 
 class MetricsRecorder
 {
+    private const MAXIMUM_CUSTOM_METRICS = 64;
+
+    private const MAXIMUM_EVENTS = 100;
+
     private const GROUPS = [
         'application',
         'queue',
@@ -25,11 +29,61 @@ class MetricsRecorder
         }
 
         $this->observe('application', 'http_response_time_ms', $durationMs);
+
+        if ($status >= 500 && $status < 600) {
+            $this->recordEvent('http_5xx_response', 'error');
+        }
     }
 
     public function recordException(): void
     {
         $this->increment('application', 'exceptions_total');
+        $this->recordEvent('application_exception', 'error');
+    }
+
+    public function setCustomMetric(string $name, float $value): void
+    {
+        if (
+            ! in_array($name, $this->allowedCustomMetricNames(), true)
+            || ! is_finite($value)
+            || abs($value) > 1000000000000000
+        ) {
+            return;
+        }
+
+        $this->mutate(function (array &$state) use ($name, $value): void {
+            $state['application']['custom_metrics'][$name] = round($value, 6);
+        });
+    }
+
+    public function collectEvents(): array
+    {
+        $events = [];
+        $droppedTotal = 0;
+
+        $available = $this->mutate(function (array &$state) use (&$events, &$droppedTotal): void {
+            $events = $state['events'];
+            $droppedTotal = $state['events_dropped_total'];
+            $state['events'] = [];
+            $state['events_dropped_total'] = 0;
+        });
+
+        if (! $available) {
+            return [
+                'status' => 'unavailable',
+                'error_code' => 'events_storage_unavailable',
+                'events' => [],
+                'dropped_total' => 0,
+                'collected_at' => now()->toISOString(),
+            ];
+        }
+
+        return [
+            'status' => 'available',
+            'events' => $events,
+            'dropped_total' => $droppedTotal,
+            'collected_at' => now()->toISOString(),
+        ];
     }
 
     public function recordDatabaseQuery(float $durationMs): void
@@ -51,6 +105,7 @@ class MetricsRecorder
     public function recordOutboundHttpFailure(): void
     {
         $this->increment('application', 'outbound_http_failures_total');
+        $this->recordEvent('outbound_http_failure', 'warning');
     }
 
     public function recordQueueJob(bool $failed, ?float $durationMs): void
@@ -66,6 +121,7 @@ class MetricsRecorder
 
         if ($failed) {
             $this->increment('application', 'exceptions_total');
+            $this->recordEvent('queue_job_failed', 'error');
         }
     }
 
@@ -76,6 +132,7 @@ class MetricsRecorder
         if ($failed) {
             $this->increment('scheduler', 'scheduled_tasks_failed_total');
             $this->increment('application', 'exceptions_total');
+            $this->recordEvent('scheduled_task_failed', 'error');
         }
 
         if ($durationMs !== null) {
@@ -95,9 +152,20 @@ class MetricsRecorder
         }
 
         $metrics = null;
-        $available = $this->mutate(function (array &$state) use ($group, &$metrics): void {
+        $customMetrics = [];
+
+        $available = $this->mutate(function (array &$state) use ($group, &$metrics, &$customMetrics): void {
             $metrics = $state[$group];
+
+            if ($group === 'application') {
+                $customMetrics = $metrics['custom_metrics'] ?? [];
+            }
+
             $state[$group] = $this->emptyGroup($group);
+
+            if ($group === 'application') {
+                $state[$group]['custom_metrics'] = $customMetrics;
+            }
         });
 
         if (! $available || ! is_array($metrics)) {
@@ -229,6 +297,15 @@ class MetricsRecorder
                     }
                 }
 
+                if (! is_array($state['events'] ?? null)) {
+                    $state['events'] = [];
+                }
+
+                $state['events_dropped_total'] = max(
+                    0,
+                    (int) ($state['events_dropped_total'] ?? 0)
+                );
+
                 $callback($state);
 
                 $payload = json_encode($state, JSON_THROW_ON_ERROR);
@@ -257,12 +334,59 @@ class MetricsRecorder
         }
     }
 
+    private function recordEvent(string $eventType, string $severity): void
+    {
+        $this->mutate(function (array &$state) use ($eventType, $severity): void {
+            if (count($state['events']) >= self::MAXIMUM_EVENTS) {
+                array_shift($state['events']);
+                $state['events_dropped_total']++;
+            }
+
+            $state['events'][] = [
+                'timestamp' => now()->toISOString(),
+                'event_type' => $eventType,
+                'severity' => $severity,
+            ];
+        });
+    }
+
+    private function allowedCustomMetricNames(): array
+    {
+        $configured = config('nadi-agent.metrics.custom_metric_names', []);
+
+        if (! is_array($configured)) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach ($configured as $name) {
+            if (
+                ! is_string($name)
+                || preg_match('/^[a-z][a-z0-9_]{0,62}$/D', $name) !== 1
+                || in_array($name, $names, true)
+            ) {
+                continue;
+            }
+
+            $names[] = $name;
+
+            if (count($names) >= self::MAXIMUM_CUSTOM_METRICS) {
+                break;
+            }
+        }
+
+        return $names;
+    }
+
     private function emptyState(): array
     {
         return [
             'application' => $this->emptyGroup('application'),
             'queue' => $this->emptyGroup('queue'),
             'scheduler' => $this->emptyGroup('scheduler'),
+            'events' => [],
+            'events_dropped_total' => 0,
         ];
     }
 
@@ -284,6 +408,7 @@ class MetricsRecorder
                 'cache_hits_total' => 0,
                 'cache_misses_total' => 0,
                 'outbound_http_failures_total' => 0,
+                'custom_metrics' => [],
             ],
             'queue' => [
                 'jobs_processed_total' => 0,

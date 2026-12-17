@@ -247,8 +247,6 @@ class NadiAgentServiceProvider extends ServiceProvider
     {
         config([
             'nadi-agent.enabled' => false,
-            'nadi-agent.allowed_ips' => [],
-            'nadi-agent.credential_file' => null,
             'nadi-agent.activation_state_file' => null,
             'nadi-agent.activation_application_id' => null,
             'nadi-agent.activation_application_key' => null,

@@ -98,6 +98,11 @@ class BridgeController extends Controller
         return $this->success($data);
     }
 
+    public function events(MetricsRecorder $metricsRecorder): JsonResponse
+    {
+        return $this->success($metricsRecorder->collectEvents());
+    }
+
     public function applicationLogs(ApplicationLogReader $logReader): JsonResponse
     {
         return $this->success($logReader->collect());

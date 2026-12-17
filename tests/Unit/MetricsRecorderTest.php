@@ -48,6 +48,69 @@ class MetricsRecorderTest extends TestCase
         self::assertSame(0, $nextResult['metrics']['database_queries_total']);
     }
 
+    public function test_it_collects_allowlisted_custom_metrics_without_unbounded_cardinality(): void
+    {
+        config([
+            'nadi-agent.metrics.custom_metric_names' => [
+                'active_subscriptions',
+                'orders_processed_total',
+            ],
+        ]);
+
+        $recorder = new MetricsRecorder();
+        $recorder->setCustomMetric('active_subscriptions', 12);
+        $recorder->setCustomMetric('orders_processed_total', 125);
+        $recorder->setCustomMetric('customer_email', 1);
+        $recorder->setCustomMetric('active_subscriptions', INF);
+
+        $first = $recorder->collect('application');
+        $second = $recorder->collect('application');
+
+        self::assertSame([
+            'active_subscriptions' => 12.0,
+            'orders_processed_total' => 125.0,
+        ], $first['metrics']['custom_metrics']);
+        self::assertSame($first['metrics']['custom_metrics'], $second['metrics']['custom_metrics']);
+    }
+
+    public function test_it_collects_bounded_application_events_without_payload_data(): void
+    {
+        $recorder = new MetricsRecorder();
+
+        $recorder->recordException();
+        $recorder->recordQueueJob(true, 12.5);
+        $recorder->recordScheduledTask(true, 30.0);
+        $recorder->recordOutboundHttpFailure();
+
+        $result = $recorder->collectEvents();
+
+        self::assertSame('available', $result['status']);
+        self::assertCount(4, $result['events']);
+        self::assertSame([
+            'application_exception',
+            'queue_job_failed',
+            'scheduled_task_failed',
+            'outbound_http_failure',
+        ], array_column($result['events'], 'event_type'));
+        self::assertArrayNotHasKey('message', $result['events'][0]);
+        self::assertArrayNotHasKey('context', $result['events'][0]);
+        self::assertSame([], $recorder->collectEvents()['events']);
+    }
+
+    public function test_it_bounds_event_buffer_and_reports_dropped_events(): void
+    {
+        $recorder = new MetricsRecorder();
+
+        for ($index = 0; $index < 105; $index++) {
+            $recorder->recordOutboundHttpFailure();
+        }
+
+        $result = $recorder->collectEvents();
+
+        self::assertCount(100, $result['events']);
+        self::assertSame(5, $result['dropped_total']);
+    }
+
     public function test_it_collects_queue_and_scheduler_job_performance(): void
     {
         $recorder = new MetricsRecorder();
