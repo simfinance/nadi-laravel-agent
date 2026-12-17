@@ -585,7 +585,11 @@ class PrivilegedProvisioner
 
     private function assertCentralSourceIps(array $addresses): void
     {
-        if (! array_is_list($addresses) || count($addresses) < 1 || count($addresses) > 16) {
+        if ($addresses === []) {
+            return;
+        }
+
+        if (! array_is_list($addresses) || count($addresses) > 16) {
             throw new RuntimeException('Infrastructure-verified Central source IP addresses are required for the Agent application endpoint allowlist.');
         }
 
