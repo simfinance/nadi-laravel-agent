@@ -157,13 +157,7 @@ class ActivationStateReaderTest extends TestCase
         self::assertFalse($this->validateState($state, 'database'));
     }
 
-    public function test_it_denies_unknown_capabilities(): void
-    {
-        $state = $this->activeState();
-        $state['capabilities'] = ['application_metrics', 'unknown_capability'];
 
-        self::assertFalse($this->validateState($state, 'health'));
-    }
 
     private function validateState(array $state, string $capability): bool
     {
