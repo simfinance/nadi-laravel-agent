@@ -1,78 +1,57 @@
 # NADI Composer package release process
 
-## Source and artifact release flow
+## Release flow
 
-1. Merge reviewed Laravel Bridge source changes into `main` in `simfinance/nadi-laravel-agent`.
-2. Build and approve the Go Agent release in `simfinance/nadi-agent`, then publish immutable Linux AMD64/ARM64 release assets.
-3. Verify the published Agent SHA-256 values against the approved release checksums.
-4. Publish the Central release manifest. It must refer only to immutable HTTPS Agent artifact URLs and actual published assets.
-5. Keep the Ed25519 release-signing private key under Central-side custody. It must never enter Git, GitHub Actions secrets, Composer archives, or customer servers.
-6. Ensure the package's embedded public key and configured key ID match the Central release-signing key.
-7. Complete package CI and host integration release gates before creating an immutable Composer Git tag.
-8. Verify the tag is present in the private GitHub repository and that an authorized deployment identity can resolve and install it directly through Composer VCS.
+1. Merge reviewed Laravel Bridge changes into `main` in `simfinance/nadi-laravel-agent`.
+2. Build and validate Linux AMD64 and ARM64 Agent binaries in `simfinance/nadi-agent`.
+3. Publish immutable Agent release assets to the HTTPS artifact location used by Central.
+4. Update Central's plain JSON release manifest to reference the exact published HTTPS artifacts.
+5. Run CI for Central, Go Agent, and Laravel Bridge.
+6. Create an immutable Composer Git tag only after the package and Agent release checks pass.
+7. Verify that a read-only deployment identity can resolve and install the tag directly through Composer VCS.
 
-## Central manifest contract
+## Release manifest contract
 
-The Bridge retrieves the manifest using:
+The Bridge retrieves the manifest from Central over HTTPS. The manifest contains release identity, version, protocol version, release timestamp, and artifact entries with operating system, architecture, filename, HTTPS URL, and size.
 
-`GET https://nadi.pesantrenalirsyad.org/api/v1/nadi/releases/manifest`
+The installer validates the manifest schema, product/version identity, HTTPS artifact URLs, and size bounds. There is no detached signature, signing key, publisher checksum, or checksum file in this release flow. HTTPS/TLS protects the transport.
 
-Central returns the exact JSON manifest body and a detached Ed25519 signature, Base64 encoded, in the `X-NADI-Manifest-Signature` response header. The signature is calculated over the exact response-body bytes. The Bridge verifies those bytes before parsing or trusting manifest fields.
+The Laravel Composer package does not bundle Agent binaries. The installer downloads the correct Agent artifact from the Central manifest.
 
-The manifest contains schema version, product, key ID, semantic version, protocol version, UTC release timestamp, and Agent artifact entries containing OS, architecture, filename, HTTPS URL, and lowercase SHA-256 digest.
+## Installer flow
 
-The Bridge supports Linux `amd64` and `arm64`. PHP architecture names `x86_64` and `aarch64` are normalized to the corresponding manifest architecture identifiers.
+Run `php artisan nadi:install` from the Laravel application directory. It:
 
-## Release trust anchor
+1. Performs platform, PHP, systemd, and PHP-FPM runtime preflight.
+2. Downloads the Central manifest and matching Agent binary over HTTPS.
+3. Installs the Agent and root-owned provisioning helper.
+4. Provisions the Agent service and per-application Bridge mappings.
+5. Registers the server and applications with Central.
+6. Starts the Agent control plane in pending-approval mode.
 
-The package contains only the Ed25519 release public key at `resources/agent/release-signing-public.pem`. The matching private key remains under Central-side custody. The configured key ID is `nadi-agent-release-2026-01`; CI checks the public key's SHA-256 DER fingerprint against the approved value.
+The installer can run as root or through ordinary sudo authorization. It does not request an enrollment token, bearer token, Central source-IP allowlist, release signature, or release checksum. It does not install a NADI APT repository or modify Nginx, firewall, or network configuration.
 
-The Bridge verifies the detached signature before parsing JSON, then validates the manifest schema, release identity, timestamp, artifact metadata, HTTPS URLs, and SHA-256 format. The Agent artifact downloader verifies its digest before the file is used by the provisioning flow.
+## Approval gate
 
-## Installer and provisioning flow
+Registration is not activation. The Agent polls Central and keeps operational collection stopped while the Agent/application is pending. A Central administrator must approve the Agent and each application. The Agent starts sending the approved telemetry matrix only after Central reports the application approved and monitoring enabled.
 
-The `nadi:install` command is executed from the Laravel application directory as the non-root application deployment user. It:
+The Agent initiates all telemetry connections outbound over HTTPS. Central does not pull data from application servers.
 
-1. Builds the current and configured additional-application inventory.
-2. Performs platform, PHP, systemd, and PHP-FPM runtime identity preflight.
-3. Verifies the signed Central release manifest and selects the matching Linux Agent artifact.
-4. Downloads the Agent binary into private application staging and verifies its SHA-256 digest.
-5. Requests the deployment user's host-approved sudo authorization.
-6. Installs the verified Agent binary as the fixed root-owned provisioning helper.
-7. Invokes the helper through the restricted stdin JSON protocol to provision the Agent and application mappings.
-8. Submits the one-time enrollment token for Central registration.
-9. Starts the Agent control plane after successful enrollment.
+## Release checks
 
-The Agent runtime must run as the dedicated non-root `nadi-agent` user under systemd. The installer must not run Artisan as root and must not silently modify Nginx, firewall, or network configuration.
+A Composer tag is ready only after:
 
-Starting the Agent after enrollment is not application activation. The Agent must continue limited control polling while an application awaits approval. No operational collector, probe, spool, heartbeat, or telemetry may run for that application until Central approval and a valid, verified Activation Grant authorize it.
+- Central PHP tests and telemetry backend integration pass.
+- Go Agent unit, race, vet, and AMD64/ARM64 build checks pass.
+- Laravel package lint, unit/feature tests, and Composer archive checks pass.
+- Approval gating and per-application Bridge configuration tests pass.
+- The release manifest references real HTTPS artifacts.
+- A real-host install and Central approval test has been performed for the supported target environment.
 
-## Failure and recovery boundaries
-
-- Manifest signature or artifact digest failure is a hard stop; unverified artifacts must not execute.
-- Privileged provisioning is restricted to the root-owned helper protocol.
-- Enrollment tokens must not be logged or persisted in plaintext beyond the immediate issuance/handoff boundary.
-- A failed or ambiguous enrollment outcome must not trigger blind token reuse.
-- Existing Agent identity and enrollment state must be verified before an install retry proceeds.
-- Provisioning failures must preserve enough state for safe diagnosis and recovery; do not claim rollback unless the relevant operation and tests prove it.
-- No install path may bypass approval or Activation Grant gating.
-
-## Composer package release gates
-
-A Composer tag is production-ready only after all are true:
-
-- Package CI passes, including Composer metadata, PHP lint, PHPUnit, trust-anchor fingerprint, packaged artifact hashes, and dist-content checks.
-- Both Agent architectures are available and match the signed Central manifest.
-- The manifest signature verifies against the embedded public key and expected key ID.
-- Agent artifact URLs are HTTPS and downloadable by customer servers without private GitHub package-source credentials.
-- The provisioning helper and Agent runtime are installed with the intended root/non-root ownership boundaries.
-- Enrollment, control polling, Activation Grant verification and acknowledgement, expiry/revoke behavior, and per-application isolation pass end-to-end tests.
-- No operational telemetry is emitted before approval and a valid Activation Grant.
-- Install, retry/recovery, update, repair, rollback, multi-application, and uninstall tests pass on supported targets.
-- An authorized deployment identity can install the immutable Git tag directly from the private GitHub VCS repository using the documented Composer setup.
+CI does not replace a real-host installation test. Do not claim live installation, repair, update, rollback, or uninstall validation unless those operations have been exercised on a target host.
 
 ## Composer distribution
 
-The package source is distributed directly from the private GitHub repository using Composer's VCS driver. No Private Packagist subscription or GitHub Packages registry is required. Deployment hosts need a read-only GitHub credential for the package repository. The setup is documented in `docs/distribution/GITHUB-VCS-SETUP.md`.
+The package is distributed directly from the private GitHub repository using Composer's VCS driver. No Private Packagist subscription or GitHub Packages registry is required. Deployment hosts need a read-only GitHub credential for the package repository. See `docs/distribution/GITHUB-VCS-SETUP.md`.
 
-Use immutable Git tags for production package releases. Do not rely on a moving `dev-main` reference for a production deployment.
+Use immutable Git tags for production deployments; do not rely on a moving `dev-main` reference.

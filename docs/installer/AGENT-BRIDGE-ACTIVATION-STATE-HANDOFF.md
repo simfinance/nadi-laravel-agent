@@ -1,139 +1,88 @@
-# Agent-to-Bridge Activation State Handoff
+# Agent-to-Bridge Approval State Handoff
 
-Status: design contract only. This document does not implement or enable activation.
+Status: implemented contract for the approval-only Agent/Bridge flow.
 
 ## Purpose
 
-The Bridge currently has independent request checks for the global enabled flag, source IP allowlist, and Central-issued application credential. Those checks do not prove that Central has approved the application or that monitoring has been activated.
+The Laravel Bridge must remain inactive until the Go Agent has received a fresh Central control-poll response showing that the application is approved and monitoring is enabled. The Bridge reads a local status assertion published by the Agent through the root-owned handoff broker.
 
-The Bridge must fail closed until it has a fresh, authenticated activation-state assertion for its own application. Possession of an application credential, a successful health response, Agent enrollment, or a running systemd service is not sufficient.
+This is a local status handoff. It is not a signed Activation Grant, an enrollment token, a bearer credential, or proof based on possession of a secret.
 
-## Authority and trust model
+## Authority and flow
 
-- NADI Central remains authoritative for approval, monitoring status, and Activation Grant issuance.
-- The Go Agent remains responsible for validating the signed Activation Grant, configured activation key ID, grant time window, application identity, required capabilities, and grant acknowledgement.
-- The Bridge must not independently infer approval from the presence of a credential or from a successful Agent process.
-- The Bridge may accept activation state only through the separately installed root-owned local handoff broker described by the credential handoff architecture.
-- The broker must authenticate the `nadi-agent` peer using kernel Unix-socket peer credentials. The Bridge must not accept activation-state writes from an HTTP request or from the Laravel application runtime user.
+1. The Agent registers with Central using its public `agent_instance_id`.
+2. Central creates pending Agent/application registrations.
+3. The Agent polls Central for current registration, activation, and monitoring state.
+4. A Central administrator approves the Agent and each application.
+5. After Central reports approval and monitoring enabled, the Agent publishes the effective state through the local broker.
+6. The Bridge enables only the endpoints allowed by the published capability list.
+
+All Agent-to-Central traffic is outbound HTTPS. Central does not pull telemetry from application servers.
+
+## Local transport and storage
+
+The Agent publishes status through the root-owned local Unix-socket broker. The broker validates the kernel peer UID, fixed application mapping, request schema, bounded capabilities, timestamp window, and monotonic update order. It does not accept caller-supplied destination paths.
+
+The broker writes one state file per application under:
+
+```text
+/run/nadi/bridge-state/<application-id>.json
+```
+
+The file is root-owned, readable by the registered application runtime group, and not writable by the Laravel runtime. Writes use atomic replacement. The Bridge reads only its configured application state file.
+
+The current socket path is `/run/nadi/credential-handoff.sock`; the historical name does not indicate that credentials are transferred. The broker publishes approval state only.
 
 ## State assertion
 
-The broker may publish a per-application activation assertion only after receiving an authenticated state update from the Agent that reflects the Agent Runtime Activation Gate's effective result.
+Protocol version 1 contains:
 
-Protocol version 1 state assertion:
+- `protocol_version`
+- `operation = publish_activation_state`
+- `application_id`
+- `application_key`
+- `activation_state`
+- `monitoring_enabled`
+- `capabilities`
+- `observed_at`
+- `valid_until`
 
-```json
-{
-    "protocol_version": 1,
-    "operation": "publish_activation_state",
-    "application_id": "central-application-id",
-    "application_key": "stable-bridge-application-key",
-    "activation_state": "active",
-    "monitoring_enabled": true,
-    "grant_acknowledged": true,
-    "capabilities": [
-        "application_metrics",
-        "database_monitoring"
-    ],
-    "observed_at": "2026-11-22T07:00:00Z",
-    "valid_until": "2026-11-22T07:05:00Z"
-}
-```
+Allowed activation states are `pending_approval`, `pending_activation`, `active`, `suspended`, `revoked`, and `unknown`.
 
-Allowed `activation_state` values are:
+There is no `grant_acknowledged` field and no grant payload. A positive Bridge decision requires:
 
-- `pending_approval`
-- `pending_activation`
-- `active`
-- `suspended`
-- `revoked`
-- `unknown`
+- `activation_state = active`
+- `monitoring_enabled = true`
+- application ID and key match the local installation
+- the assertion is fresh and not expired
+- the requested endpoint capability is present
 
-The broker must validate the schema, application mapping, bounded capability list, timestamp syntax, maximum assertion lifetime, and monotonic update/version semantics. The Agent peer identity is authenticated by the socket, not by fields in the message.
+The assertion validity window is bounded. A missing, malformed, stale, expired, or mismatched state denies access.
 
-The assertion is an internal status handoff, not a replacement Activation Grant and not a new Central credential. The broker must never accept a caller-supplied assertion as proof of Central approval unless the Agent has authenticated that state through its existing Control Poll and Runtime Activation Gate logic.
+## Bridge configuration and isolation
 
-## Storage and Bridge consumption
-
-The broker writes one state file per registered application under a fixed root-owned runtime directory, for example:
+The installer writes a root-owned configuration file under:
 
 ```text
-/run/nadi/bridge-state/<application-key>.json
+/var/lib/nadi-bridge/config/<sha256(canonical-application-base-path)>.json
 ```
 
-The actual filename and Bridge-readable access mechanism must be fixed by root-owned application mapping, not chosen by request input. The broker must use atomic replacement, reject symlinks and unexpected file types, and never expose secrets in this state file.
+It contains only the application ID/key, enabled state, and fixed activation-state path. It contains no credential file, bearer token, IP allowlist, or grant payload.
 
-The Bridge reads only its own configured state file. It must validate the schema, application identity, state value, timestamps, and freshness on every authorization decision or through a cache whose maximum lifetime does not exceed the assertion validity window. Missing, malformed, stale, or mismatched state is inactive.
+Each Laravel application must have its own non-root PHP-FPM runtime UID and GID. This keeps each application's Bridge configuration readable only by its registered runtime identity. One Agent service can still manage multiple applications on the same host.
 
-A positive authorization decision requires all of the following:
+## Authorization
 
-- `activation_state` equals `active`.
-- `monitoring_enabled` is exactly `true`.
-- `grant_acknowledged` is exactly `true`.
-- `valid_until` is in the future and `observed_at` is not unreasonably in the future.
-- The requested endpoint capability is present in the assertion.
-- The assertion application identity matches the current Bridge installation.
+Bridge routes use the package-enabled check and the capability-aware activation-state reader. They do not require an Authorization header, bearer credential, source-IP allowlist, or application credential file.
 
-An empty capability list grants no endpoint access. Capabilities must be allowlisted by the Bridge implementation; unknown capabilities are ignored or cause rejection, never expanded into access.
-
-## Capability mapping
-
-Central Activation Grant capability names are the canonical values carried in the activation assertion. The Bridge performs an explicit, allowlisted translation to endpoint capabilities:
-
-| Central grant capability | Bridge endpoint capabilities |
-| --- | --- |
-| `application_metrics` | `health`, `metrics`, `info` |
-| `database_monitoring` | `database` |
-| `queue_monitoring` | `queue` |
-| `scheduler_monitoring` | `scheduler` |
-| `application_logs` | `application_logs` |
-| `server_metrics` | No Bridge endpoint access |
-| `system_logs` | No Bridge endpoint access |
-
-No capability is inferred from another capability. `server_metrics` is server-scoped and never authorizes a Laravel Bridge endpoint. Unknown Central capabilities deny the assertion. The Bridge reader maps only the exact Central capability names above.
-
-The Agent and Bridge must use this same mapping. The broker stores and republishes the Central grant capability list unchanged; it must not broaden or translate permissions.
-
-
-## Fail-closed behavior
-
-- No activation assertion: deny.
-- Unknown or pending state: deny.
-- Suspended or revoked state: deny.
-- Monitoring disabled: deny.
-- Grant not acknowledged: deny.
-- Expired or stale assertion: deny.
-- Application identity mismatch: deny.
-- Capability absent or unknown: deny.
-- Broker or runtime state unavailable: deny.
-
-The middleware should return a generic non-secret authorization error. It must not disclose grant payloads, internal paths, Central responses, or Agent state.
-
-The Bridge's existing global enabled flag, source-IP allowlist, and constant-time application credential comparison remain additional independent checks. Activation does not replace any of them.
-
-## Revocation and freshness
-
-The Agent must publish state changes after each successful Control Poll and whenever the effective Activation Gate changes. A transition away from active must be published immediately. The broker must atomically replace the previous state.
-
-The Bridge must treat assertions as leases, not permanent authorization. The maximum validity period is five minutes for protocol version 1. A stale active assertion must automatically become inactive even if no explicit revocation message arrives.
-
-The Agent must not extend `valid_until` beyond the freshness interval merely because its local process remains running. Only a fresh authenticated Central Control Poll and a still-valid Activation Grant can refresh the active assertion.
+Capability names are passed from Central without broadening. The Bridge checks the exact capability required by each endpoint. Unknown or absent capabilities deny access.
 
 ## Required tests
 
-- Default configuration denies every endpoint when no assertion exists.
-- Missing, malformed, stale, expired, future-dated, or identity-mismatched assertion is denied.
-- Pending, suspended, revoked, monitoring-disabled, and unacknowledged states are denied.
-- Active state with a missing endpoint capability is denied.
-- Active state with the matching capability proceeds to the existing independent IP and credential checks.
-- A valid credential without active state is denied.
-- Active state without a valid credential is denied.
-- Active state without an allowed source IP is denied.
-- State replacement is atomic and stale state expires without a revocation event.
-- No activation payload, credential, or internal filesystem path appears in responses or logs.
-
-## Integration gate
-
-The Go Agent must expose the effective Runtime Activation Gate state through the authenticated local handoff. The broker must validate and publish that state. The Bridge must implement and test the capability-aware gate.
-
-Until all three parts and end-to-end tests exist, the installer must remain fail-closed. This document alone does not authorize enabling Bridge endpoints or starting monitoring.
+- Pending, suspended, revoked, disabled, stale, expired, and mismatched states deny access.
+- Active state without the endpoint capability denies access.
+- Active state with the required capability permits the endpoint.
+- Each application's runtime identity can read only its own configuration and state.
+- A broker request from an unexpected peer UID is rejected.
+- Invalid mappings, symlinks, malformed JSON, oversized requests, and stale updates are rejected.
+- No token, bearer credential, grant, or secret is written to the state file or response.
