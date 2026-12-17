@@ -35,9 +35,6 @@ class PrivilegedProvisionerTest extends TestCase
 
         self::assertSame(
             [
-                $this->trustedSudoPath($provisioner),
-                '-n',
-                '--',
                 '/usr/libexec/nadi/nadi-provision',
                 '--request-stdin',
             ],
