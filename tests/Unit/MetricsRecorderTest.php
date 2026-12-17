@@ -67,8 +67,8 @@ class MetricsRecorderTest extends TestCase
         $second = $recorder->collect('application');
 
         self::assertSame([
-            'active_subscriptions' => 12.0,
-            'orders_processed_total' => 125.0,
+            'active_subscriptions' => 12,
+            'orders_processed_total' => 125,
         ], $first['metrics']['custom_metrics']);
         self::assertSame($first['metrics']['custom_metrics'], $second['metrics']['custom_metrics']);
     }
