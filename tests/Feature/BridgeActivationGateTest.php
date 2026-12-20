@@ -75,6 +75,24 @@ class BridgeActivationGateTest extends TestCase
         $schedulerResponse->assertJsonPath('data.status', 'unknown');
     }
 
+    public function test_application_events_endpoint_is_reachable_with_application_metrics_approval(): void
+    {
+        $activationStateReader = $this->createMock(ActivationStateReader::class);
+        $activationStateReader
+            ->method('allows')
+            ->willReturnCallback(
+                static fn (string $capability): bool => $capability === 'application_metrics'
+            );
+
+        $this->app->instance(ActivationStateReader::class, $activationStateReader);
+
+        $response = $this->requestBridgeEndpoint('/_nadi/v1/events');
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.status', 'available');
+    }
+
     private function requestBridgeEndpoint(string $path)
     {
         return $this

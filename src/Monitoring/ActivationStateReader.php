@@ -24,7 +24,7 @@ class ActivationStateReader
     ];
 
     private const CAPABILITY_ENDPOINTS = [
-        'application_metrics' => ['health', 'metrics', 'info'],
+        'application_metrics' => ['health', 'metrics', 'info', 'application_metrics'],
         'database_monitoring' => ['database'],
         'queue_monitoring' => ['queue'],
         'scheduler_monitoring' => ['scheduler'],
@@ -33,7 +33,7 @@ class ActivationStateReader
 
     public function allows(string $capability): bool
     {
-        if (! in_array($capability, ['health', 'metrics', 'database', 'queue', 'scheduler', 'info', 'application_logs'], true)) {
+        if (! in_array($capability, ['health', 'metrics', 'application_metrics', 'database', 'queue', 'scheduler', 'info', 'application_logs'], true)) {
             return false;
         }
 

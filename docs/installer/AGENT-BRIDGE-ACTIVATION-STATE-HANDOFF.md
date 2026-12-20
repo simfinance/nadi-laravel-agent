@@ -75,7 +75,7 @@ Each Laravel application must have its own non-root PHP-FPM runtime UID and GID.
 
 Bridge routes use the package-enabled check and the capability-aware activation-state reader. They do not require an Authorization header, bearer credential, source-IP allowlist, or application credential file.
 
-Capability names are passed from Central without broadening. The Bridge checks the exact capability required by each endpoint. Unknown or absent capabilities deny access.
+Central currently approves each application as a whole and Control Poll returns the approved/active/monitoring-enabled state, not a per-capability selection. After that state is confirmed, the Agent publishes the fixed standard monitoring capability set supported by this release. The Bridge checks the exact capability required by each endpoint. Unknown or absent capabilities deny access. Granular per-capability administrator selection is not part of the current contract.
 
 ## Required tests
 

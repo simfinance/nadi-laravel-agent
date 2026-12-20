@@ -107,6 +107,7 @@ class ActivationStateReaderTest extends TestCase
         self::assertTrue($this->validateState($state, 'health'));
         self::assertTrue($this->validateState($state, 'metrics'));
         self::assertTrue($this->validateState($state, 'info'));
+        self::assertTrue($this->validateState($state, 'application_metrics'));
     }
 
     public function test_database_queue_scheduler_and_logs_map_only_to_their_own_endpoints(): void
