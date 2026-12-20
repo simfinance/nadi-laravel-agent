@@ -1,6 +1,8 @@
 # ADR-0004: Artisan-Managed Installation of the Signed Provisioning Helper
 
-- Status: Accepted
+> **Superseded historical decision.** This ADR describes the former signed manifest, APT repository, bootstrap package, enrollment-token, and Activation Grant design. It is not the current installation contract. The current design is defined by [ADR-0006](ADR-0006-approval-only-agent-identity.md) and [the privileged provisioning boundary](../installer/PRIVILEGED-PROVISIONING-BOUNDARY.md).
+
+- Status: Superseded
 - Date: 2026-12-02
 - Owners: NADI project owner and Laravel Bridge maintainers
 - Scope: First-install bootstrap of the root-owned NADI provisioning helper

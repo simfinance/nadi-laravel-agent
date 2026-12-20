@@ -1,6 +1,8 @@
 # ADR-0005: Composer + Artisan Two-Command Installation
 
-- Status: Accepted
+> **Superseded historical decision.** This ADR records an intermediate signed-release, enrollment-token, and Activation Grant design. Its installation-flow simplification remains historical context, but those trust mechanisms are not current. See [ADR-0006](ADR-0006-approval-only-agent-identity.md) and [the current privileged provisioning boundary](../installer/PRIVILEGED-PROVISIONING-BOUNDARY.md).
+
+- Status: Superseded
 - Date: 2026-12-08
 - Owners: NADI project owner and maintainers
 - Scope: Make first installation require only Composer and Artisan

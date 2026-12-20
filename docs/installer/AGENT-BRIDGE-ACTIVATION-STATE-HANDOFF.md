@@ -12,8 +12,8 @@ This is a local status handoff. It is not a signed Activation Grant, an enrollme
 
 1. The Agent registers with Central using its public `agent_instance_id`.
 2. Central creates pending Agent/application registrations.
-3. The Agent polls Central for current registration, activation, and monitoring state.
-4. A Central administrator approves the Agent and each application.
+3. The Agent polls Central for Agent status plus current application registration, activation, and monitoring state.
+4. A Central administrator approves an application registration. Approval of the first application also changes the parent Agent status from `pending` to `approved`; every application remains independently gated.
 5. After Central reports approval and monitoring enabled, the Agent publishes the effective state through the local broker.
 6. The Bridge enables only the endpoints allowed by the published capability list.
 
@@ -49,7 +49,7 @@ Protocol version 1 contains:
 
 Allowed activation states are `pending_approval`, `pending_activation`, `active`, `suspended`, `revoked`, and `unknown`.
 
-There is no `grant_acknowledged` field and no grant payload. A positive Bridge decision requires:
+There is no `grant_acknowledged` field and no grant payload. The Agent publishes an active assertion only after Central reports Agent status `approved` and the exact application approved/active with monitoring enabled. A positive Bridge decision requires:
 
 - `activation_state = active`
 - `monitoring_enabled = true`
