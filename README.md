@@ -1,16 +1,8 @@
 # NADI Laravel Agent
 
-> **Authoritative architecture:** [NADI Technical Decision v1.0](docs/NADI-TECHNICAL-DECISION-v1.0.md). This package's application collection and delivery behavior must remain consistent with it.
+> **Authoritative architecture:** [NADI Technical Decision v1.0](docs/NADI-TECHNICAL-DECISION-v1.0.md).
 
-NADI Laravel Agent is the application-level collector for Laravel applications. It is an independent telemetry producer and sends its own application matrices directly to NADI Central. It is not merely a data source that Agent Core must poll and relay.
-
-## Package
-
-- Composer: `nadi/laravel-agent`
-- Provider: `Nadi\\LaravelAgent\\NadiAgentServiceProvider`
-- Installer: `php artisan nadi:install`
-- PHP: 8.2+
-- Laravel: 10–13
+NADI Laravel Agent is an independent application telemetry producer. It registers each Laravel application with NADI Central, polls its own approval state, collects application-level monitoring data, and sends its own telemetry directly to Central. It does not install, depend on, or relay telemetry through NADI Agent Core.
 
 ## Installation
 
@@ -19,29 +11,53 @@ composer require nadi/laravel-agent
 php artisan nadi:install
 ```
 
-The Artisan installer performs the required first-install provisioning and registration. Installation does not approve or activate monitoring. A Central administrator must approve the relevant application scope.
+The installer registers the current Laravel application with Central using `core_installed: false`. It does not require root, sudo, a Go binary, enrollment token, signing key, or bearer credential. Registration remains pending until a Central administrator approves the application.
 
-## Collection and direct delivery
+## Direct application telemetry
 
-Laravel Agent collects available:
+The package collects available:
 
-- Laravel and PHP runtime/application health and metrics.
+- Laravel and PHP runtime/application metrics.
 - Database probes and metrics.
-- Queue and scheduler status/metrics/events.
-- Application events and application logs.
+- Queue and scheduler status and metrics.
+- Application events and bounded application log summaries.
 
-Laravel Agent sends these matrices directly to Central over HTTPS/TLS after Central reports that its application scope is approved and active. Agent Core must not be required to forward this telemetry.
+The delivery path is:
 
-The package may expose local Bridge interfaces to support collection integration, but those interfaces are not the Central telemetry transport.
+```text
+NADI Laravel Agent --------------------> NADI Central
+  application/database/queue/scheduler
+  event and application-log matrices
+```
 
-## Security model
+The package polls Central approval before each push. Pending, rejected, suspended, inactive, or stale approval state prevents telemetry delivery. Batches use public producer identity, application identity, stable record identifiers, per-stream sequence numbers, and a bounded local pending batch for retry.
 
-Use HTTPS/TLS, public producer identification, Central approval checks, and ordinary payload validation. No enrollment token, per-agent/per-application bearer credential, Ed25519 signing, signed Activation Grant, or complex key lifecycle is required.
+## Scheduling
 
-## Compatibility
+The package registers `nadi:poll` and `nadi:push` with Laravel's scheduler at one-minute intervals. Ensure the Laravel scheduler is running on the application host:
+
+```cron
+* * * * * cd /path/to/application && php artisan schedule:run >> /dev/null 2>&1
+```
+
+You can also run the commands manually:
+
+```bash
+php artisan nadi:poll
+php artisan nadi:push
+```
+
+## Runtime requirements
 
 - PHP 8.2+
 - Laravel 10–13
-- Linux host with systemd for the Agent Core provisioning path
+- HTTPS connectivity to NADI Central
+- Writable Laravel private storage for registration, approval state, and pending telemetry
 
-See [Bridge Monitoring Contract](docs/BRIDGE-MONITORING-CONTRACT-v1.md), [ADR-0006](docs/adr/ADR-0006-approval-only-agent-identity.md), and [NADI Technical Decision v1.0](docs/NADI-TECHNICAL-DECISION-v1.0.md).
+## Approval and security
+
+Central is the source of truth for application approval. `agent_instance_id` is a public identifier, not a secret. Transport uses HTTPS/TLS and ordinary Central payload/scope validation. No signed Activation Grant, enrollment token, bearer credential, Ed25519 signature, or agent key lifecycle is used.
+
+The local Bridge endpoints remain available for local collection integration and are gated by the latest Central approval state. They are not a Central telemetry relay.
+
+See [Direct Telemetry Implementation](docs/LARAVEL-AGENT-DIRECT-TELEMETRY.md), [Bridge Monitoring Contract](docs/BRIDGE-MONITORING-CONTRACT-v1.md), and [NADI Technical Decision v1.0](docs/NADI-TECHNICAL-DECISION-v1.0.md).
