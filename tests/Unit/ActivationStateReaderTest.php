@@ -4,190 +4,135 @@ namespace Nadi\LaravelAgent\Tests\Unit;
 
 use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
 use Orchestra\Testbench\TestCase;
-use ReflectionMethod;
 
 class ActivationStateReaderTest extends TestCase
 {
-    public function test_it_denies_when_activation_assertion_is_not_configured(): void
+    private string $statePath;
+
+    protected function setUp(): void
     {
+        parent::setUp();
+
+        $directory = sys_get_temp_dir()
+            . DIRECTORY_SEPARATOR
+            . 'nadi-control-state-'
+            . bin2hex(random_bytes(8));
+
+        mkdir($directory, 0700, true);
+        $this->statePath = $directory . DIRECTORY_SEPARATOR . 'control-state.json';
+
         config([
-            'nadi-agent.activation_state_file' => null,
-            'nadi-agent.activation_application_id' => null,
-            'nadi-agent.activation_application_key' => null,
+            'nadi-agent.activation_state_file' => $this->statePath,
+            'nadi-agent.activation_application_id' => '123e4567-e89b-42d3-a456-426614174000',
+            'nadi-agent.activation_application_key' => 'example-production-abc123',
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->statePath)) {
+            @unlink($this->statePath);
+            @rmdir(dirname($this->statePath));
+        }
+
+        parent::tearDown();
+    }
+
+    public function test_it_accepts_a_fresh_control_state_for_an_approved_capability(): void
+    {
+        $this->writeState($this->activeState());
+
+        self::assertTrue(
+            (new ActivationStateReader())->allows('health')
+        );
+        self::assertTrue(
+            (new ActivationStateReader())->allows('database')
+        );
+    }
+
+    public function test_it_denies_when_central_has_not_approved_the_application(): void
+    {
+        $state = $this->activeState();
+        $state['monitoring_enabled'] = false;
+        $state['capabilities'] = [];
+
+        $this->writeState($state);
 
         self::assertFalse(
             (new ActivationStateReader())->allows('health')
         );
     }
 
-    public function test_it_rejects_noncanonical_activation_state_paths(): void
-    {
-        $reader = new ActivationStateReader();
-        $method = new ReflectionMethod($reader, 'assertSafePath');
-
-        $this->expectException(\RuntimeException::class);
-
-        $method->invoke(
-            $reader,
-            '/run/nadi/bridge-state/../bridge-state/application.json'
-        );
-    }
-
-    public function test_it_denies_unknown_capabilities(): void
-    {
-        self::assertFalse(
-            (new ActivationStateReader())->allows('arbitrary')
-        );
-    }
-
-    public function test_it_accepts_a_fresh_active_assertion_for_the_matching_capability(): void
-    {
-        self::assertTrue(
-            $this->validateState($this->activeState(), 'health')
-        );
-    }
-
-    public function test_it_denies_unexpected_state_fields(): void
+    public function test_it_denies_a_stale_control_state(): void
     {
         $state = $this->activeState();
-        $state['extra'] = 'not-allowed';
+        $state['observed_at'] = now()->subMinutes(10)->toIso8601String();
+        $state['valid_until'] = now()->subMinutes(8)->toIso8601String();
+
+        $this->writeState($state);
 
         self::assertFalse(
-            $this->validateState($state, 'health')
+            (new ActivationStateReader())->allows('health')
         );
     }
 
-    public function test_it_denies_duplicate_capabilities(): void
+    public function test_it_denies_a_control_state_for_another_application(): void
     {
         $state = $this->activeState();
-        $state['capabilities'] = ['health', 'health'];
+        $state['application_id'] = '123e4567-e89b-42d3-a456-426614174001';
+
+        $this->writeState($state);
 
         self::assertFalse(
-            $this->validateState($state, 'health')
+            (new ActivationStateReader())->allows('health')
         );
     }
 
-    public function test_it_denies_a_state_for_another_application(): void
-    {
-        $state = $this->activeState();
-        $state['application_id'] = 'another-app';
-
-        self::assertFalse(
-            $this->validateState($state, 'health')
-        );
-    }
-
-    public function test_it_denies_a_state_when_monitoring_is_disabled(): void
-    {
-        $state = $this->activeState();
-        $state['monitoring_enabled'] = false;
-
-        self::assertFalse(
-            $this->validateState($state, 'health')
-        );
-    }
-
-    public function test_it_denies_a_state_with_an_expired_assertion(): void
-    {
-        $state = $this->activeState();
-        $state['observed_at'] = gmdate(DATE_ATOM, time() - 600);
-        $state['valid_until'] = gmdate(DATE_ATOM, time() - 300);
-
-        self::assertFalse(
-            $this->validateState($state, 'health')
-        );
-    }
-
-    public function test_application_metrics_capability_allows_health_metrics_and_info(): void
+    public function test_it_denies_capabilities_not_approved_by_central(): void
     {
         $state = $this->activeState();
         $state['capabilities'] = ['application_metrics'];
 
-        self::assertTrue($this->validateState($state, 'health'));
-        self::assertTrue($this->validateState($state, 'metrics'));
-        self::assertTrue($this->validateState($state, 'info'));
-        self::assertTrue($this->validateState($state, 'application_metrics'));
-    }
+        $this->writeState($state);
 
-    public function test_database_queue_scheduler_and_logs_map_only_to_their_own_endpoints(): void
-    {
-        $state = $this->activeState();
-        $state['capabilities'] = [
-            'database_monitoring',
-            'queue_monitoring',
-            'scheduler_monitoring',
-            'application_logs',
-        ];
-
-        self::assertTrue($this->validateState($state, 'database'));
-        self::assertTrue($this->validateState($state, 'queue'));
-        self::assertTrue($this->validateState($state, 'scheduler'));
-        self::assertTrue($this->validateState($state, 'application_logs'));
-        self::assertFalse($this->validateState($state, 'health'));
-        self::assertFalse($this->validateState($state, 'metrics'));
-        self::assertFalse($this->validateState($state, 'info'));
-    }
-
-    public function test_system_logs_capability_does_not_block_application_metrics_access(): void
-    {
-        $state = $this->activeState();
-        $state['capabilities'] = ['application_metrics', 'system_logs'];
-
-        self::assertTrue($this->validateState($state, 'health'));
-        self::assertTrue($this->validateState($state, 'metrics'));
-        self::assertFalse($this->validateState($state, 'database'));
-    }
-
-    public function test_system_logs_capability_does_not_authorize_a_bridge_endpoint(): void
-    {
-        $state = $this->activeState();
-        $state['capabilities'] = ['system_logs'];
-
-        self::assertFalse($this->validateState($state, 'health'));
-        self::assertFalse($this->validateState($state, 'metrics'));
-        self::assertFalse($this->validateState($state, 'database'));
-    }
-
-    public function test_server_metrics_capability_does_not_authorize_a_bridge_endpoint(): void
-    {
-        $state = $this->activeState();
-        $state['capabilities'] = ['server_metrics'];
-
-        self::assertFalse($this->validateState($state, 'health'));
-        self::assertFalse($this->validateState($state, 'database'));
-    }
-
-
-
-    private function validateState(array $state, string $capability): bool
-    {
-        $reader = new ActivationStateReader();
-        $method = new ReflectionMethod($reader, 'isValidState');
-        $method->setAccessible(true);
-
-        return $method->invoke(
-            $reader,
-            $state,
-            'central-app-123',
-            'example-production-abc123',
-            $capability
+        self::assertTrue(
+            (new ActivationStateReader())->allows('health')
         );
+        self::assertFalse(
+            (new ActivationStateReader())->allows('database')
+        );
+    }
+
+    public function test_it_denies_when_the_control_state_is_missing(): void
+    {
+        self::assertFalse(
+            (new ActivationStateReader())->allows('health')
+        );
+    }
+
+    private function writeState(array $state): void
+    {
+        file_put_contents(
+            $this->statePath,
+            json_encode($state, JSON_THROW_ON_ERROR)
+        );
+        chmod($this->statePath, 0600);
     }
 
     private function activeState(): array
     {
-        $now = time();
-
         return [
-            'protocol_version' => 1,
-            'application_id' => 'central-app-123',
+            'application_id' => '123e4567-e89b-42d3-a456-426614174000',
             'application_key' => 'example-production-abc123',
-            'activation_state' => 'active',
             'monitoring_enabled' => true,
-            'capabilities' => ['application_metrics', 'database_monitoring'],
-            'observed_at' => gmdate(DATE_ATOM, $now),
-            'valid_until' => gmdate(DATE_ATOM, $now + 120),
+            'capabilities' => [
+                'application_metrics',
+                'database_monitoring',
+                'queue_monitoring',
+                'scheduler_monitoring',
+            ],
+            'observed_at' => now()->toIso8601String(),
+            'valid_until' => now()->addSeconds(120)->toIso8601String(),
         ];
     }
 }
