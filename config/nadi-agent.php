@@ -3,8 +3,6 @@
 return [
     'central_url' => 'https://nadi.pesantrenalirsyad.org',
 
-    'release_manifest_url' => 'https://nadi.pesantrenalirsyad.org/api/v1/nadi/releases/manifest',
-
     'agent_version' => '0.7.0',
 
     /*
@@ -40,6 +38,10 @@ return [
     'activation_application_id' => null,
 
     'activation_application_key' => null,
+
+    'control_poll_interval_seconds' => 60,
+
+    'telemetry_push_interval_seconds' => 60,
 
     'logs' => [
         'application' => [
