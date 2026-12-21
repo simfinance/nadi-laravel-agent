@@ -3,6 +3,7 @@
 namespace Nadi\LaravelAgent\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Nadi\LaravelAgent\Http\Controllers\BridgeController;
 use Nadi\LaravelAgent\Installer\CentralApiClient;
