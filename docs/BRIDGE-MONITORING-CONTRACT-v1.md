@@ -2,7 +2,7 @@
 
 # NADI Laravel Bridge Monitoring Contract v1 (Draft)
 
-Status: application metrics, events, queue, and scheduler baselines implemented; pilot validation remains open  
+Status: local collection endpoints and direct Laravel-to-Central delivery implemented; pilot validation remains open  
 Target: Bridge RC, Agent RC, and Central ingestion  
 Compatibility baseline: Laravel 10 / PHP 8.2 pilot  
 Last reviewed: 2026-12-17
@@ -12,7 +12,7 @@ Last reviewed: 2026-12-17
 This document narrows the existing NADI specifications into a Bridge-to-Agent response contract. It does not replace the Master Architecture or Agent-Side Monitoring Specification.
 
 Normative requirements:
-- Operational data is disclosed only after Central administrator approval and a fresh Agent-published local activation-state assertion.
+- Operational data is disclosed only after Central administrator approval and a fresh control-poll state maintained by the Laravel Agent itself.
 - Every endpoint remains behind the package-enabled check and the per-capability `AuthorizeNadiActivation` middleware. No bearer token or Authorization header is required.
 - Queue status uses process inspection and worker heartbeat.
 - Scheduler status uses Laravel scheduler heartbeat/events. No task due at the instant of inspection is not evidence that the scheduler is dead.
@@ -57,7 +57,7 @@ Unsupported response is HTTP 501 with the existing error envelope:
 }
 ```
 
-Agent currently accepts HTTP 2xx with `success: true` as available, maps HTTP 501 to unsupported, and limits the response body to 1 MiB. It forwards application metrics to Central stream `application_metrics`, application events to `application_events`, queue data to `queue_metrics`, and scheduler data to `scheduler_metrics`. Queue, scheduler, and event records are emitted only when the endpoint is available and contains actual observations. Central maps application events to the `application_metrics` approval capability and stores them as structured Loki logs.
+The Laravel package reads the local collection controllers and sends its own batches directly to Central through `POST /api/v1/nadi/agent/telemetry/batches`. It uses streams `application_metrics`, `application_events`, `database_metrics`, `queue_metrics`, `scheduler_metrics`, and `application_logs`, with the registered `application_id` on each application-scoped record. Application events and log summaries are sent only when Central enables log ingestion. The local Bridge endpoints are collection interfaces only; Agent Core is not involved in this delivery path.
 
 ## 3. Application metrics data object
 
@@ -146,7 +146,7 @@ Implemented behavior:
 - The process inspector reads Linux `/proc` only; it never shells out or executes application-configured commands.
 - It recognizes Laravel `queue:work` and Horizon `horizon:work` processes whose Artisan path resolves to this application.
 - This process matching is independent of whether Supervisor or systemd owns the worker. It counts only processes visible to the PHP runtime user; restricted `/proc` visibility can therefore limit the result.
-- Laravel's queue `Looping` event writes a minimal PID/timestamp heartbeat under `storage/framework/cache/nadi/queue-heartbeats`, only while the Agent-published local activation state is active and the queue capability is enabled. Writes are throttled to once per 15 seconds per worker and do not interrupt job execution if storage is unavailable.
+- Laravel's queue `Looping` event writes a minimal PID/timestamp heartbeat under `storage/framework/cache/nadi/queue-heartbeats`, only while the latest Central-polled application approval state is active and the queue capability is enabled. Writes are throttled to once per 15 seconds per worker and do not interrupt job execution if storage is unavailable.
 - Heartbeat freshness defaults to 180 seconds and expands to twice the worker's configured `--sleep` plus 30 seconds when that is larger.
 - The `sync` and `null` queue drivers return HTTP 501 with `queue_driver_unsupported`; the Agent records the capability as unsupported and does not forward queue telemetry. No detected worker for an asynchronous driver is `unknown`, not proof that configured workers are down.
 - Process-inspection failure returns HTTP 503. Queue depth and configured worker counts remain out of scope.
