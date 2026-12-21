@@ -5,7 +5,6 @@
     "license": "proprietary",
     "require": {
         "ext-json": "*",
-        "ext-sodium": "*",
         "illuminate/console": "^10.0 || ^11.0 || ^12.0 || ^13.0",
         "illuminate/contracts": "^10.0 || ^11.0 || ^12.0 || ^13.0",
         "illuminate/http": "^10.0 || ^11.0 || ^12.0 || ^13.0",
