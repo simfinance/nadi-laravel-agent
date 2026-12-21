@@ -7,6 +7,7 @@ use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
 use Nadi\LaravelAgent\Console\PollCommand;
