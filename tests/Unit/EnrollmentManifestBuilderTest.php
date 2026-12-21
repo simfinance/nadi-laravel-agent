@@ -26,10 +26,8 @@ class EnrollmentManifestBuilderTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (isset($this->applicationPath) && is_dir($this->applicationPath))
-        {
-            if (is_file($this->applicationPath . '/artisan'))
-            {
+        if (isset($this->applicationPath) && is_dir($this->applicationPath)) {
+            if (is_file($this->applicationPath . '/artisan')) {
                 unlink($this->applicationPath . '/artisan');
             }
 
@@ -39,7 +37,7 @@ class EnrollmentManifestBuilderTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_it_builds_a_stable_single_application_manifest(): void
+    public function test_it_builds_a_manifest_for_only_the_current_laravel_application(): void
     {
         config([
             'app.url' => 'https://example.org',
@@ -49,72 +47,26 @@ class EnrollmentManifestBuilderTest extends TestCase
 
         $application = $this->createMock(Application::class);
         $application->method('basePath')->willReturn($this->applicationPath);
+        $application->method('version')->willReturn('13.0.0');
 
-        $builder = new EnrollmentManifestBuilder($application);
-        $manifest = $builder->build();
+        $manifest = (new EnrollmentManifestBuilder($application))->build();
 
         self::assertCount(1, $manifest['applications']);
-
         self::assertSame(
             'https://example.org',
             $manifest['applications'][0]['base_url']
         );
-
+        self::assertSame(
+            '13.0.0',
+            $manifest['applications'][0]['framework_version']
+        );
         self::assertStringStartsWith(
             'example-app-production-',
             $manifest['applications'][0]['application_key']
         );
     }
 
-    public function test_it_builds_one_manifest_for_multiple_applications_on_the_same_agent(): void
-    {
-        $additionalPath = $this->applicationPath . '-additional';
-        mkdir($additionalPath, 0700, true);
-        file_put_contents($additionalPath . '/artisan', "<?php\n");
-
-        config([
-            'app.url' => 'https://primary.example.org',
-            'app.name' => 'Primary App',
-            'app.env' => 'production',
-            'nadi-agent.additional_applications' => [
-                [
-                    'base_path' => $additionalPath,
-                    'base_url' => 'https://secondary.example.org',
-                    'application_name' => 'Secondary App',
-                    'environment' => 'staging',
-                    'runtime_user' => 'nadi-secondary',
-                    'runtime_group' => 'nadi-secondary',
-                ],
-            ],
-        ]);
-
-        $application = $this->createMock(Application::class);
-        $application->method('basePath')->willReturn($this->applicationPath);
-
-        $builder = new EnrollmentManifestBuilder($application);
-        $manifest = $builder->build();
-        $targets = $builder->buildTargets();
-
-        self::assertCount(2, $manifest['applications']);
-        self::assertCount(2, $targets);
-        self::assertSame(
-            'https://secondary.example.org',
-            $manifest['applications'][1]['base_url']
-        );
-        self::assertSame(
-            realpath($additionalPath),
-            $targets[1]['base_path']
-        );
-        self::assertSame(
-            'nadi-secondary',
-            $targets[1]['runtime_user']
-        );
-
-        unlink($additionalPath . '/artisan');
-        rmdir($additionalPath);
-    }
-
-    public function test_it_rejects_non_https_application_url(): void
+    public function test_it_rejects_a_non_https_application_url(): void
     {
         config([
             'app.url' => 'http://example.org',
