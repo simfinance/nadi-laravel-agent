@@ -5,26 +5,7 @@ return [
 
     'agent_version' => '0.7.0',
 
-    /*
-     * Additional Laravel applications enrolled by the same server Agent.
-     * Each entry must define application_name, environment, base_url,
-     * base_path, runtime_user, and runtime_group.
-     */
-    'additional_applications' => [],
-
-    /*
-     * Optional PHP-FPM identity override for the current Laravel application.
-     * Required when the host has multiple PHP-FPM pools.
-     */
-    'runtime_user' => env('NADI_RUNTIME_USER'),
-
-    'runtime_group' => env('NADI_RUNTIME_GROUP'),
-
-    /*
-     * Runtime authorization values are loaded only from the root-owned,
-     * installer-managed per-application configuration outside the app tree.
-     * Missing or invalid managed configuration keeps the Bridge disabled.
-     */
+    /* Local Bridge routes stay disabled until Central registration exists. */
     'enabled' => false,
 
     'route' => [
