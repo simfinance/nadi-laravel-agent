@@ -3,147 +3,88 @@
 namespace Nadi\LaravelAgent\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
+use Nadi\LaravelAgent\Installer\CentralApiClient;
 use Nadi\LaravelAgent\Installer\EnrollmentManifestBuilder;
-use Nadi\LaravelAgent\Installer\Preflight;
-use Nadi\LaravelAgent\Installer\PrivilegedProvisioner;
-use Nadi\LaravelAgent\Installer\ReleaseArtifactDownloader;
-use Nadi\LaravelAgent\Installer\ReleaseManifestClient;
-use RuntimeException;
+use Nadi\LaravelAgent\Installer\RegistrationStore;
 use Throwable;
 
 class InstallCommand extends Command
 {
     protected $signature = 'nadi:install';
 
-    protected $description = 'Install and configure NADI Laravel Bridge and server Agent.';
+    protected $description = 'Register this Laravel application with NADI Central.';
 
     public function handle(
-        Preflight $preflight,
-        ReleaseManifestClient $releaseManifestClient,
-        ReleaseArtifactDownloader $artifactDownloader,
+        CentralApiClient $central,
         EnrollmentManifestBuilder $manifestBuilder,
-        PrivilegedProvisioner $provisioner
-    ): int
-    {
-        $this->info('NADI Agent installer');
+        RegistrationStore $registrationStore
+    ): int {
+        $this->info('NADI Laravel Agent installer');
 
-        try
-        {
-            $applicationManifest = $manifestBuilder->build();
-            $applicationTargets = $manifestBuilder->buildTargets();
+        try {
+            $manifest = $manifestBuilder->build();
+            $hostname = gethostname() ?: 'unknown';
+            $ipAddress = gethostbyname($hostname);
 
-            $result = $preflight->inspect(
-                base_path(),
-                $applicationTargets
-            );
+            if (filter_var($ipAddress, FILTER_VALIDATE_IP) === false || $ipAddress === $hostname) {
+                $ipAddress = null;
+            }
 
-            $preflight->assertSupported($result);
-            $provisioner->assertAvailable();
-        }
-        catch (Throwable $exception)
-        {
+            $agentInstanceId = $registrationStore->agentInstanceId();
+            $response = $central->post('/api/v1/nadi/agent/enroll', [
+                'request_id' => (string) Str::uuid(),
+                'server' => [
+                    'hostname' => $hostname,
+                    'ip_address' => $ipAddress,
+                    'os_name' => PHP_OS_FAMILY,
+                    'os_version' => php_uname('r'),
+                    'architecture' => php_uname('m'),
+                ],
+                'agent' => [
+                    'agent_instance_id' => $agentInstanceId,
+                    'agent_version' => (string) config('nadi-agent.agent_version', '1.0.0'),
+                    'protocol_version' => '1.0',
+                    'core_installed' => false,
+                ],
+                'applications' => $manifest['applications'],
+            ]);
+
+            $data = $response['data'] ?? [];
+            $application = collect($data['applications'] ?? [])
+                ->firstWhere('application_key', $manifest['applications'][0]['application_key']);
+
+            if (! is_array($application)) {
+                throw new \RuntimeException('Central did not return the registered Laravel application.');
+            }
+
+            $registrationStore->save([
+                'server_id' => $data['server_id'] ?? null,
+                'agent_id' => $data['agent_id'] ?? null,
+                'agent_instance_id' => $data['agent_instance_id'] ?? $agentInstanceId,
+                'application_id' => $application['application_id'],
+                'application_key' => $application['application_key'],
+                'registered_at' => now()->toIso8601String(),
+            ]);
+
+            $this->info('Laravel application registered with NADI Central.');
+            $this->line('Agent Core runtime: not installed by this package.');
+            $this->line('Application approval: pending Central administrator review.');
+
+            $pollExitCode = Artisan::call('nadi:poll');
+
+            if ($pollExitCode !== self::SUCCESS) {
+                $this->warn('Initial approval polling did not complete. Run php artisan nadi:poll after checking Central connectivity.');
+            }
+
+            $this->info('NADI Laravel Agent installation completed.');
+
+            return self::SUCCESS;
+        } catch (Throwable $exception) {
             $this->error($exception->getMessage());
 
             return self::FAILURE;
         }
-
-        foreach ($result['checks'] as $name => $passed)
-        {
-            $this->line(sprintf(
-                '%s %s',
-                $passed ? '<fg=green>PASS</>' : '<fg=red>FAIL</>',
-                $name
-            ));
-        }
-
-        try
-        {
-            $release = $releaseManifestClient->fetchRelease();
-            $manifest = $release['manifest'];
-            $artifact = $releaseManifestClient->selectArtifact(
-                $manifest,
-                $result['architecture']
-            );
-
-            $stagingRoot = storage_path('app/private/nadi/releases/staging');
-            $stagingDirectory = $stagingRoot . DIRECTORY_SEPARATOR . $manifest['version'];
-
-            if (is_link($stagingRoot) || is_link($stagingDirectory))
-            {
-                throw new RuntimeException('Agent release staging path must not contain a symbolic link.');
-            }
-
-            if (! is_dir($stagingDirectory) && ! mkdir($stagingDirectory, 0700, true) && ! is_dir($stagingDirectory))
-            {
-                throw new RuntimeException('Unable to create the private Agent release staging directory.');
-            }
-
-            $storageRoot = realpath(storage_path('app'));
-            $resolvedStagingDirectory = realpath($stagingDirectory);
-
-            if (
-                $storageRoot === false
-                || $resolvedStagingDirectory === false
-                || ! str_starts_with($resolvedStagingDirectory, $storageRoot . DIRECTORY_SEPARATOR)
-            )
-            {
-                throw new RuntimeException('Agent release staging directory is outside private application storage.');
-            }
-
-            if (! chmod($stagingDirectory, 0700))
-            {
-                throw new RuntimeException('Unable to secure the private Agent release staging directory permissions.');
-            }
-
-            $binaryPath = $artifactDownloader->download(
-                $artifact,
-                $stagingDirectory
-            );
-        }
-        catch (Throwable $exception)
-        {
-            $this->error($exception->getMessage());
-            $this->warn('No Agent binary was executed, no enrollment was submitted, and no monitoring was started.');
-
-            return self::FAILURE;
-        }
-
-        $this->line('<fg=green>PASS</> release_manifest');
-        $this->line('<fg=green>PASS</> agent_artifact_download');
-        $this->info(sprintf(
-            'Agent %s verified and staged at %s.',
-            $manifest['version'],
-            $binaryPath
-        ));
-
-        try
-        {
-            $provisioned = $provisioner->installAgent(
-                $release,
-                $binaryPath,
-                $applicationManifest,
-                $applicationTargets,
-                $result['php_fpm_identities'],
-                []
-            );
-        }
-        catch (Throwable $exception)
-        {
-            $this->error($exception->getMessage());
-            $this->warn('Check the reported provisioning phase before retrying. If registration status is unknown, reconcile the Agent record in Central first.');
-
-            return self::FAILURE;
-        }
-
-        $this->line('<fg=green>PASS</> agent_installation');
-        $this->line('<fg=green>PASS</> agent_registration');
-        $this->line('<fg=green>PASS</> agent_service_activation');
-        $this->info(sprintf(
-            'NADI Agent %s registered with %d application(s). The Agent will wait for Central admin approval before sending monitoring telemetry.',
-            $provisioned['agent_version'],
-            $provisioned['application_count']
-        ));
-
-        return self::SUCCESS;
     }
 }
