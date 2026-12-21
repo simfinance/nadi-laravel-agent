@@ -41,6 +41,18 @@ class PushCommand extends Command
             return self::FAILURE;
         }
 
+        $canSend = $activationState->allows('metrics')
+            || $activationState->allows('database')
+            || $activationState->allows('queue')
+            || $activationState->allows('scheduler')
+            || $activationState->allows('application_logs');
+
+        if (! $canSend) {
+            $this->line('Central has not approved this application. No telemetry was sent.');
+
+            return self::SUCCESS;
+        }
+
         $directory = $registrationStore->directory();
         $pendingPath = $directory . DIRECTORY_SEPARATOR . 'pending-batch.json';
         $sequencePath = $directory . DIRECTORY_SEPARATOR . 'sequences.json';
