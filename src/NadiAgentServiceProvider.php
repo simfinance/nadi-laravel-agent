@@ -66,6 +66,14 @@ class NadiAgentServiceProvider extends ServiceProvider
                 PollCommand::class,
                 PushCommand::class,
             ]);
+
+            Schedule::command('nadi:poll')
+                ->everyMinute()
+                ->withoutOverlapping();
+
+            Schedule::command('nadi:push')
+                ->everyMinute()
+                ->withoutOverlapping();
         }
     }
 
