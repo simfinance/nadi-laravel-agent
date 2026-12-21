@@ -9,8 +9,10 @@ use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Nadi\LaravelAgent\Console\InstallCommand;
+use Nadi\LaravelAgent\Console\PollCommand;
+use Nadi\LaravelAgent\Console\PushCommand;
 use Nadi\LaravelAgent\Http\Middleware\ApplicationMetricsMiddleware;
-use Nadi\LaravelAgent\Installer\BridgeApplicationConfiguration;
+use Nadi\LaravelAgent\Installer\RegistrationStore;
 use Nadi\LaravelAgent\Monitoring\ActivationStateReader;
 use Nadi\LaravelAgent\Monitoring\MetricsRecorder;
 use Nadi\LaravelAgent\Monitoring\QueueWorkerHeartbeat;
@@ -29,7 +31,7 @@ class NadiAgentServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->loadManagedApplicationConfiguration();
+        $this->loadRuntimeConfiguration();
 
         $this->loadRoutesFrom(__DIR__ . '/../routes/api.php');
         $this->registerApplicationMetrics();
@@ -61,6 +63,8 @@ class NadiAgentServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallCommand::class,
+                PollCommand::class,
+                PushCommand::class,
             ]);
         }
     }
@@ -243,31 +247,18 @@ class NadiAgentServiceProvider extends ServiceProvider
         }
     }
 
-    private function loadManagedApplicationConfiguration(): void
+    private function loadRuntimeConfiguration(): void
     {
+        $registration = $this->app
+            ->make(RegistrationStore::class)
+            ->load();
+
         config([
-            'nadi-agent.enabled' => false,
-            'nadi-agent.activation_state_file' => null,
-            'nadi-agent.activation_application_id' => null,
-            'nadi-agent.activation_application_key' => null,
+            'nadi-agent.enabled' => is_array($registration),
+            'nadi-agent.activation_state_file' => storage_path('app/private/nadi/control-state.json'),
+            'nadi-agent.activation_application_id' => $registration['application_id'] ?? null,
+            'nadi-agent.activation_application_key' => $registration['application_key'] ?? null,
+            'nadi-agent.info.application_name' => config('app.name'),
+            'nadi-agent.info.environment' => config('app.env'),
         ]);
-
-        try {
-            $configuration = $this->app
-                ->make(BridgeApplicationConfiguration::class)
-                ->load(base_path());
-
-            if ($configuration !== null) {
-                $values = [];
-
-                foreach ($configuration as $key => $value) {
-                    $values['nadi-agent.' . $key] = $value;
-                }
-
-                config($values);
-            }
-        } catch (Throwable) {
-            // Keep the Bridge disabled when managed configuration is unavailable.
-        }
-    }
-}
+    }}
