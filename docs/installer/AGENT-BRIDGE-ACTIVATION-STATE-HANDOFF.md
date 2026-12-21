@@ -1,88 +1,49 @@
-# Agent-to-Bridge Approval State Handoff
+# Laravel Agent Central Approval State
 
-Status: implemented contract for the approval-only Agent/Bridge flow.
+> **Architecture authority:** [NADI Technical Decision v1.0](../NADI-TECHNICAL-DECISION-v1.0.md).
 
-## Purpose
+## Current flow
 
-The Laravel Bridge must remain inactive until the Go Agent has received a fresh Central control-poll response showing that the application is approved and monitoring is enabled. The Bridge reads a local status assertion published by the Agent through the root-owned handoff broker.
+1. `php artisan nadi:install` registers the Laravel application directly with Central and sends `agent.core_installed: false`.
+2. Central returns the public `agent_instance_id`, server association, application ID, and application key.
+3. Laravel Agent persists those registration identifiers in its private application storage.
+4. `php artisan nadi:poll` asks Central for the current application approval and monitoring state.
+5. The latest control response is stored locally with a short validity window.
+6. The Bridge and direct telemetry sender permit only approved capabilities while that state remains fresh.
+7. `php artisan nadi:push` refreshes approval before delivery and sends application telemetry directly to Central.
 
-This is a local status handoff. It is not a signed Activation Grant, an enrollment token, a bearer credential, or proof based on possession of a secret.
+Agent Core is not required to publish this state, run a local broker, or relay application telemetry.
 
-## Authority and flow
+## Local state
 
-1. The Agent registers with Central using its public `agent_instance_id`.
-2. Central creates pending Agent/application registrations.
-3. The Agent polls Central for Agent status plus current application registration, activation, and monitoring state.
-4. A Central administrator approves an application registration. Approval of the first application also changes the parent Agent status from `pending` to `approved`; every application remains independently gated.
-5. After Central reports approval and monitoring enabled, the Agent publishes the effective state through the local broker.
-6. The Bridge enables only the endpoints allowed by the published capability list.
-
-All Agent-to-Central traffic is outbound HTTPS. Central does not pull telemetry from application servers.
-
-## Local transport and storage
-
-The Agent publishes status through the root-owned local Unix-socket broker. The broker validates the kernel peer UID, fixed application mapping, request schema, bounded capabilities, timestamp window, and monotonic update order. It does not accept caller-supplied destination paths.
-
-The broker writes one state file per application under:
+Registration and control state are stored under:
 
 ```text
-/run/nadi/bridge-state/<application-id>.json
+storage/app/private/nadi/
+    agent-instance-id
+    registration.json
+    control-state.json
+    sequences.json
+    pending-batch.json
 ```
 
-The file is root-owned, readable by the registered application runtime group, and not writable by the Laravel runtime. Writes use atomic replacement. The Bridge reads only its configured application state file.
+The public agent instance identifier is stable across reinstall attempts. The local control state contains the application ID/key, approval boolean, allowed capabilities, observation timestamp, and expiry. It is not a signed grant or credential.
 
-The current socket path is `/run/nadi/credential-handoff.sock`; the historical name does not indicate that credentials are transferred. The broker publishes approval state only.
+Missing, malformed, mismatched, expired, or inactive state denies Bridge access and telemetry delivery. A fresh Central control poll is required to restore access after expiry.
 
-## State assertion
+## Capability mapping
 
-Protocol version 1 contains:
+- `application_metrics`: health, metrics, info, and application event collection where log ingestion is enabled.
+- `database_monitoring`: database endpoint and database telemetry.
+- `queue_monitoring`: queue endpoint and queue telemetry.
+- `scheduler_monitoring`: scheduler endpoint and scheduler telemetry.
+- `application_logs`: bounded application log summaries and application event delivery when Central enables log ingestion.
 
-- `protocol_version`
-- `operation = publish_activation_state`
-- `application_id`
-- `application_key`
-- `activation_state`
-- `monitoring_enabled`
-- `capabilities`
-- `observed_at`
-- `valid_until`
+Central currently reports application monitoring as a whole plus the global log-ingestion setting. The Laravel Agent maps that response to the supported capability set; it does not invent per-capability administrator approval.
 
-Allowed activation states are `pending_approval`, `pending_activation`, `active`, `suspended`, `revoked`, and `unknown`.
+## Security boundary
 
-There is no `grant_acknowledged` field and no grant payload. The Agent publishes an active assertion only after Central reports Agent status `approved` and the exact application approved/active with monitoring enabled. A positive Bridge decision requires:
-
-- `activation_state = active`
-- `monitoring_enabled = true`
-- application ID and key match the local installation
-- the assertion is fresh and not expired
-- the requested endpoint capability is present
-
-The assertion validity window is bounded. A missing, malformed, stale, expired, or mismatched state denies access.
-
-## Bridge configuration and isolation
-
-The installer writes a root-owned configuration file under:
-
-```text
-/var/lib/nadi-bridge/config/<sha256(canonical-application-base-path)>.json
-```
-
-It contains only the application ID/key, enabled state, and fixed activation-state path. It contains no credential file, bearer token, IP allowlist, or grant payload.
-
-Each Laravel application must have its own non-root PHP-FPM runtime UID and GID. This keeps each application's Bridge configuration readable only by its registered runtime identity. One Agent service can still manage multiple applications on the same host.
-
-## Authorization
-
-Bridge routes use the package-enabled check and the capability-aware activation-state reader. They do not require an Authorization header, bearer credential, source-IP allowlist, or application credential file.
-
-Central currently approves each application as a whole and Control Poll returns the approved/active/monitoring-enabled state, not a per-capability selection. After that state is confirmed, the Agent publishes the fixed standard monitoring capability set supported by this release. The Bridge checks the exact capability required by each endpoint. Unknown or absent capabilities deny access. Granular per-capability administrator selection is not part of the current contract.
-
-## Required tests
-
-- Pending, suspended, revoked, disabled, stale, expired, and mismatched states deny access.
-- Active state without the endpoint capability denies access.
-- Active state with the required capability permits the endpoint.
-- Each application's runtime identity can read only its own configuration and state.
-- A broker request from an unexpected peer UID is rejected.
-- Invalid mappings, symlinks, malformed JSON, oversized requests, and stale updates are rejected.
-- No token, bearer credential, grant, or secret is written to the state file or response.
+- Agent-to-Central requests use HTTPS/TLS.
+- The public `agent_instance_id` is an identifier only.
+- No bearer token, enrollment token, signed Activation Grant, signature verification, root-owned broker, or per-application secret is used.
+- Local state is stored with restrictive file permissions as an operational safeguard, not as cryptographic sender authentication.
