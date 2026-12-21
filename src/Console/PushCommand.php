@@ -35,6 +35,12 @@ class PushCommand extends Command
             return self::FAILURE;
         }
 
+        if (Artisan::call('nadi:poll') !== self::SUCCESS) {
+            $this->error('Unable to refresh the application approval state from Central.');
+
+            return self::FAILURE;
+        }
+
         $directory = $registrationStore->directory();
         $pendingPath = $directory . DIRECTORY_SEPARATOR . 'pending-batch.json';
         $sequencePath = $directory . DIRECTORY_SEPARATOR . 'sequences.json';
@@ -149,7 +155,7 @@ class PushCommand extends Command
             );
         }
 
-        if ($activationState->allows('application_metrics')) {
+        if ($activationState->allows('application_logs')) {
             $eventData = $controller->events(app(MetricsRecorder::class))->getData(true)['data'];
 
             foreach ($eventData['events'] ?? [] as $event) {
