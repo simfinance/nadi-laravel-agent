@@ -98,7 +98,36 @@ class RegistrationStore
             return $registration['agent_instance_id'];
         }
 
-        return (string) Str::uuid();
+        $directory = $this->directory();
+        $identityPath = $directory . DIRECTORY_SEPARATOR . 'agent-instance-id';
+
+        if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Unable to create NADI local state directory.');
+        }
+
+        if (is_link($directory) || is_link($identityPath)) {
+            throw new RuntimeException('NADI agent identity path must not be a symbolic link.');
+        }
+
+        if (is_file($identityPath)) {
+            $identity = trim((string) file_get_contents($identityPath));
+
+            if (Str::isUuid($identity)) {
+                return $identity;
+            }
+
+            throw new RuntimeException('Stored NADI agent instance identifier is invalid.');
+        }
+
+        $identity = (string) Str::uuid();
+
+        if (file_put_contents($identityPath, $identity . PHP_EOL, LOCK_EX) === false) {
+            throw new RuntimeException('Unable to persist NADI agent instance identifier.');
+        }
+
+        chmod($identityPath, 0600);
+
+        return $identity;
     }
 
     public function path(): string
