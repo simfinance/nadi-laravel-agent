@@ -261,4 +261,5 @@ class NadiAgentServiceProvider extends ServiceProvider
             'nadi-agent.info.application_name' => config('app.name'),
             'nadi-agent.info.environment' => config('app.env'),
         ]);
-    }}
+    }
+}
