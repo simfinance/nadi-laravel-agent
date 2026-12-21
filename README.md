@@ -1,3 +1,5 @@
+> **Authoritative architecture:** [NADI Technical Decision v1.0](docs/NADI-TECHNICAL-DECISION-v1.0.md). This document governs the cross-repository roles, independent direct telemetry delivery by Agent Core and Laravel Agent, Central approval, installation, and the intentionally simple security model. If any statement below conflicts with it, the technical decision takes precedence.
+
 # NADI Laravel Agent Bridge
 
 Private Composer package connecting Laravel applications to the NADI Agent installed on the same host.
