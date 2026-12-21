@@ -1,89 +1,38 @@
-# Privileged Provisioning Boundary
+# Installer Boundary — Laravel Agent
 
-Status: current Composer + Artisan installation contract.
+> **Status:** The former privileged Agent Core provisioning flow is superseded by the direct Laravel Agent installation path.
 
-## Customer installation
-
-The supported customer workflow is:
+## Supported installation
 
 ```bash
 composer require nadi/laravel-agent
 php artisan nadi:install
 ```
 
-Composer installs the Laravel Bridge package without privileged scripts. It does not run sudo, APT, dpkg, systemctl, or host provisioning commands.
+The Laravel package does not install or configure NADI Agent Core. It does not download a Go binary, install systemd units, create a service account, modify Nginx, request sudo, or install a root-owned helper.
 
-The explicit Artisan command may run as root or as a deployment user with ordinary sudo authorization. A non-root deployment user obtains normal host authorization through sudo; no NADI-specific sudoers file or preinstalled bootstrap package is required.
+## Current installer behavior
 
-## Installation flow
+1. Build the current Laravel application's registration manifest.
+2. Reuse or create a stable public `agent_instance_id`.
+3. Submit the server association and application registration directly to Central.
+4. Set `agent.core_installed: false`.
+5. Persist Central's application ID/key and producer identifier under Laravel private storage.
+6. Poll Central for the application approval state.
 
-1. Artisan validates the supported Ubuntu/systemd host, application path, and actual PHP-FPM runtime identity.
-2. Artisan downloads the plain JSON Agent release manifest over HTTPS.
-3. Artisan validates product/version identity, manifest schema, supported architecture, HTTPS artifact URL, and bounded artifact size.
-4. Artisan downloads the matching Agent binary over HTTPS.
-5. Artisan installs the same binary as the root-owned provisioning helper at `/usr/libexec/nadi/nadi-provision`.
-6. Artisan invokes the fixed helper operation with a bounded JSON request on standard input.
-7. The helper creates the Agent service account/directories, installs the Agent runtime and systemd units, and writes one Bridge mapping per Laravel application.
-8. The helper registers the server and application metadata with Central using the public `agent_instance_id`.
-9. The helper starts the Agent services. The Agent remains pending and performs only Control Poll until administrator approval.
+Registration does not activate monitoring. A Central administrator must approve the application.
 
-The installer does not verify a release signature or publisher checksum. HTTPS/TLS certificate validation remains enabled. There is no NADI APT repository, APT keyring, signed bootstrap package, detached signature, enrollment token, Agent/application bearer credential, source-IP allowlist, or Activation Grant in this flow.
+## Independent producer boundary
 
-## Privileged boundary
+Laravel Agent collects and sends application, PHP/Laravel, database, queue, scheduler, event, and application-log telemetry directly to Central. NADI Agent Core is a separate optional product that collects host/server telemetry. Neither product is a mandatory transport for the other.
 
-The fixed helper path is:
+## Retired installer mechanisms
 
-```text
-/usr/libexec/nadi/nadi-provision
-```
+The following are not part of the Laravel Agent installation path:
 
-When Artisan runs as root, it invokes the helper directly. When Artisan runs as a non-root deployment user, it invokes the fixed helper through:
-
-```text
-/usr/bin/sudo -n -- /usr/libexec/nadi/nadi-provision --request-stdin
-```
-
-The helper accepts only its fixed operations:
-
-- `install_agent`
-- `enroll_agent`
-- `start_agent`
-
-Requests are passed on standard input. The helper does not accept arbitrary commands, caller-supplied destination paths, enrollment tokens, bearer credentials, signed manifests, or release checksums.
-
-The helper is installed from the exact Agent binary downloaded by Artisan. The Agent runtime itself runs under the dedicated non-root `nadi-agent` service account.
-
-## Root and sudo behavior
-
-- Root execution skips sudo lookup and invokes the helper directly.
-- Non-root execution uses the host's ordinary sudo authorization.
-- No NADI-specific sudoers rule is required for an account that already has ordinary sudo rights.
-- Composer remains unprivileged.
-- The explicit Artisan installer is the only customer-facing host provisioning entry point.
-
-## Agent and application approval
-
-A new Agent is registered with Central as `pending`; each application registration is also pending. The Agent polls Control Poll every 30 seconds.
-
-The Central administrator approves application registrations. Approval of the first application changes the parent Agent status to `approved`; every application remains independently gated. The Agent starts operational collection only after Central reports Agent status approved and the exact application registration, activation, and monitoring states are active.
-
-All Central communication is outbound HTTPS initiated by the Agent. Central does not pull telemetry from application servers.
-
-## Multi-application isolation
-
-One Agent is installed per server and can manage up to 20 Laravel applications. Each application receives its own Bridge mapping and activation-state file. Distinct non-root PHP-FPM runtime UID/GID pairs are required for OS-level isolation between applications.
-
-## Removed customer-host prerequisites
-
-The supported path does not require:
-
-- A NADI APT repository or APT keyring.
-- A separate APT bootstrap executable or helper .deb.
-- A manually preinstalled root-owned helper.
-- A NADI-specific sudoers file.
-- An Ansible or other pre-install host preparation step.
-- Enrollment tokens, bearer credentials, signed Activation Grants, or signed release manifests.
-
-## Acceptance boundary
-
-CI covers the installer, helper protocol, root/non-root invocation, enrollment, approval gate, and Bridge mapping logic. CI does not prove a production-host install. A real supported Ubuntu host must still validate root and sudo installation, service ownership, pending state, administrator approval, first Control Poll after approval, and Central telemetry persistence.
+- Privileged provisioning helper and sudo authorization.
+- Agent Core binary download and release manifest verification.
+- Enrollment token or token stdin.
+- Ed25519 or signed Activation Grant bootstrap.
+- Root-owned activation-state broker.
+- Per-agent or per-application bearer credentials.
