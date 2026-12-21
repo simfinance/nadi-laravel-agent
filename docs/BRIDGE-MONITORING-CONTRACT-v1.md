@@ -1,3 +1,5 @@
+> **Architecture authority:** [NADI Technical Decision v1.0](NADI-TECHNICAL-DECISION-v1.0.md). This document defines the local Laravel collection/Bridge interface only. It does not define a Central telemetry relay. NADI Laravel Agent must send its own application telemetry directly to Central; Agent Core must not be required to poll and forward it.
+
 # NADI Laravel Bridge Monitoring Contract v1 (Draft)
 
 Status: application metrics, events, queue, and scheduler baselines implemented; pilot validation remains open  
